@@ -70,8 +70,9 @@ panel does and adds cue lists that play a show by themselves.
 
 ## A MIDI controller
 
-Plug it into the USB-C port with an adapter. An Akai APC mini (mk1) works at
-once: pads are the slots, faders the layers. For anything else put the cursor
+Plug it into the USB-C port through a **powered USB hub** (the port alone does
+not supply enough power; the same goes for a webcam). An Akai APC mini (mk1)
+works at once: pads are the slots, faders the layers. For anything else put the cursor
 on a control, press **Menu + Y** and move the knob or press the key you want
 for it.
 

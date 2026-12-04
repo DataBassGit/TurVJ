@@ -5,6 +5,11 @@ is connected automatically, at start and while TurVJ runs: a USB controller on
 the handheld's OTG port, or a Bluetooth LE controller paired with the system.
 The header of the panel shows the name of the connected controller.
 
+**Use a powered USB hub.** A bus-powered controller such as the Akai APC mini
+needs a hub with its own power supply between it and the handheld. Straight
+from the handheld's port it is not reliable: the port does not supply enough
+power, and the device fails to start or drops out.
+
 ## Akai APC mini (mk1): the built-in preset
 
 ```
@@ -81,6 +86,9 @@ directions, and the owner confirmed that it works. The first three attempts to
 plug it in failed at USB level (the kernel could not read the device); pulling
 the adapter out and putting it back fixed it, so a failed start is worth one
 more try before suspecting anything else.
+
+That single run without a hub is not something to rely on: in later use the
+APC mini worked only through a powered hub (see the note at the top).
 
 Not tested: charging the handheld while a USB controller is connected (there
 is only one USB-C port; a USB-C dock with HDMI and Ethernet was not recognised

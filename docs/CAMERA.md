@@ -5,8 +5,10 @@ crossfader all work on it.
 
 ## Using it
 
-1. Connect the camera to the handheld's USB-C port (a plain USB-C to USB-A
-   adapter works; the port powers a Logitech C920 from the battery).
+1. Connect the camera to the handheld's USB-C port **through a powered USB
+   hub** (one with its own power supply). The port alone does not supply
+   enough power for a webcam: without the hub the camera fails to start or
+   drops out.
 2. In the grid, open the content of a slot (X on the pad, or the slot picker on
    the web page): cameras that are present are listed after the clip files as
    "Camera: <name of the camera>".

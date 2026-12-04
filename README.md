@@ -236,6 +236,9 @@ Controllers are picked up automatically through the ALSA sequencer. The Akai
 APC mini mk1 has a built-in layout with LED feedback; anything else can be
 bound with MIDI learn. See [docs/MIDI.md](docs/MIDI.md).
 
+A webcam and a bus-powered controller such as the APC mini need a **powered
+USB hub**: the handheld's USB-C port does not supply enough power for them.
+
 ## Build
 
 On the device, or on any Debian/Ubuntu machine:

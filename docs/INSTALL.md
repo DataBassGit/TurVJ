@@ -8,8 +8,10 @@ Handtop card you already use.
 - Anbernic **RG35XX Plus** (the H has the same chip and should work, but is untested)
 - a microSD card, 16 GB or larger, for the left slot (TF1)
 - a mini-HDMI cable and a screen or projector
-- optional: a USB-C to USB-A adapter for a MIDI controller or a webcam, and a
-  second microSD card in the right slot (TF2) for more clips
+- optional: a **powered** USB hub (one with its own power supply) for a webcam
+  or a MIDI controller such as the Akai APC mini; the handheld's port does not
+  supply enough power for them on its own
+- optional: a second microSD card in the right slot (TF2) for more clips
 
 ## A: the SD card image
 
