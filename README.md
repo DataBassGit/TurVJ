@@ -22,6 +22,10 @@ a web page on your phone. It runs on battery.
 
 ## Pictures
 
+The panel on the handheld's own screen, with the demo show loaded:
+
+![The TurVJ panel: four layers, the clip grid, master and slicer](docs/img/panel.png)
+
 | | |
 |---|---|
 | ![Effects on a clip, the panel in hand](docs/img/effects.jpg) | ![On the table next to a MIDI controller](docs/img/on-the-table.jpg) |
