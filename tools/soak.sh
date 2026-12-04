@@ -8,12 +8,12 @@
 #
 # It works on a COPY of the session, so the saved show is not touched. It takes
 # over both screens for the whole time and refuses to start if TurVJ, RetroArch
-# or TurPlayback is already running.
+# is already running.
 SECS="${1:-1800}"
 OUT="${2:-$HOME/turvj-bench/soak}"
 export XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 SDL_VIDEODRIVER=wayland
-if pgrep -x turvj >/dev/null || pgrep -x retroarch >/dev/null || pgrep -x TurPlayback >/dev/null; then
-    echo "turvj, retroarch or TurPlayback is running - not testing"
+if pgrep -x turvj >/dev/null || pgrep -x retroarch >/dev/null; then
+    echo "turvj or retroarch is running - not testing"
     exit 1
 fi
 mkdir -p "$OUT"

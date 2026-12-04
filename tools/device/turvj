@@ -15,7 +15,7 @@ if [ -f "$LOG" ]; then tail -c 200000 "$LOG" >"$LOG.tmp" && mv "$LOG.tmp" "$LOG"
 echo "=== $(date) turvj $*" >>"$LOG"
 # Wi-Fi power save is on for the idle desktop (battery). With it on, this Wi-Fi chip
 # (rtw88, SDIO) stalls: the link looks connected but nothing passes, and the web
-# interface is unreachable. Off while TurVJ runs, back on after (as TurPlayback does).
+# interface is unreachable. Off while TurVJ runs, back on after.
 sudo -n iw dev wlan0 set power_save off 2>/dev/null
 gamepad-direct /opt/turvj/turvj "$@" >>"$LOG" 2>&1
 rc=$?
