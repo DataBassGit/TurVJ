@@ -26,6 +26,8 @@ a web page on your phone. It runs on battery.
 |---|---|
 | ![Effects on a clip, the panel in hand](docs/img/effects.jpg) | ![On the table next to a MIDI controller](docs/img/on-the-table.jpg) |
 | ![Live camera through the edge effect](docs/img/camera-edge.jpg) | ![Live camera, posterised](docs/img/camera-rgb.jpg) |
+| ![The output with the tile effect](docs/img/fx-tiles.jpg) | ![The output with the hexagon mosaic](docs/img/fx-hex.jpg) |
+| ![The output with the LED panel effect](docs/img/fx-led.jpg) | ![The output with the halftone effect](docs/img/fx-halftone.jpg) |
 | ![Before mapping: the picture spills over the door](docs/img/mapping-before.jpg) | ![The corner pin grid](docs/img/mapping-pin.jpg) |
 | ![After mapping, crop and mask: the picture sits in the window of the door](docs/img/mapping-after.jpg) | ![The web remote in a browser (demo mode)](docs/img/web-remote.png) |
 
