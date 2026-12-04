@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=TurVJ
+Comment=VJ: show on HDMI, controls on the handheld display
+Exec=turvj
+Icon=/opt/turvj/turvj-icon.png
+Terminal=false
+Categories=AudioVideo;Video;

@@ -1,0 +1,23 @@
+#!/bin/bash
+# TurVJ launcher for the handtop desktop (Anbernic RG35XX Plus).
+# - Runs the app through gamepad-direct, which pauses handtop's input daemon so
+#   TurVJ reads the built-in pad itself, and resumes it when TurVJ exits.
+# (An earlier version switched the GPU devfreq governor to 'performance' here.
+# On this kernel that produced warnings in panfrost_devfreq_target and the device
+# later froze, so the governor is left alone.)
+# Log: ~/.cache/turvj.log (the last 200 kB are kept across starts).
+export SDL_VIDEODRIVER=wayland
+mkdir -p "$HOME/TurVJ/clips" "$HOME/TurVJ/shaders/sources" "$HOME/TurVJ/shaders/effects" "$HOME/.cache"
+# Clips live on the games card, in a folder of TurVJ's own (nothing else there is touched).
+if mountpoint -q /mnt/games; then mkdir -p /mnt/games/TurVJ/clips 2>/dev/null; fi
+LOG="$HOME/.cache/turvj.log"
+if [ -f "$LOG" ]; then tail -c 200000 "$LOG" >"$LOG.tmp" && mv "$LOG.tmp" "$LOG"; fi
+echo "=== $(date) turvj $*" >>"$LOG"
+# Wi-Fi power save is on for the idle desktop (battery). With it on, this Wi-Fi chip
+# (rtw88, SDIO) stalls: the link looks connected but nothing passes, and the web
+# interface is unreachable. Off while TurVJ runs, back on after (as TurPlayback does).
+sudo -n iw dev wlan0 set power_save off 2>/dev/null
+gamepad-direct /opt/turvj/turvj "$@" >>"$LOG" 2>&1
+rc=$?
+sudo -n iw dev wlan0 set power_save on 2>/dev/null
+exit $rc

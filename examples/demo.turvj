@@ -1,0 +1,16 @@
+turvj 1
+master 1.000
+crossfade 0.500
+bpm 120.00
+masterfx 0 1 -1 vignette.frag
+layer 0 1.000 0 0 0.50 0
+slot 0 0 clip -1 hap_960x540.mov
+slot 0 1 source -1 clouds.frag
+layer 1 0.800 1 0 0.50 0
+slot 1 0 source -1 rings.frag
+slot 1 1 source -1 rays.frag
+layer 2 0.700 2 0 0.50 0
+fx 2 0 1 -1 kaleido.frag
+slot 2 0 clip -1 mjpeg_960x540.mov
+layer 3 0.600 7 0 0.50 0
+slot 3 0 source -1 stripes.frag

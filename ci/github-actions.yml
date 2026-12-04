@@ -1,0 +1,23 @@
+# GitHub Actions workflow for TurVJ. It is parked here, not in .github/workflows/,
+# because the gh token on the development PC lacks the 'workflow' scope and
+# GitHub rejects pushes that add workflow files without it. To activate:
+#   gh auth refresh -h github.com -s workflow
+#   git mv ci/github-actions.yml .github/workflows/ci.yml && git commit && git push
+# Until then the same checks run locally and on the device with `make check`.
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config \
+            libsdl2-dev libgles-dev libegl-dev libavformat-dev libavcodec-dev \
+            libavutil-dev libswscale-dev libavdevice-dev libfreetype-dev libasound2-dev cppcheck clang-format
+      - name: Build without warnings, unit tests, lint
+        run: make check

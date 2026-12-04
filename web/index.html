@@ -1,0 +1,934 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TurVJ</title>
+<style>
+/* ---- theme ---- */
+:root{--bg:#0a0c0d;--p1:#14181a;--p2:#1d2326;--line:#2d373a;--tx:#e9efef;--dim:#7e8c8f;
+  --teal:#35c2a1;--vio:#c9b8ff;--red:#ff3b3b;--amb:#ffb02e}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{padding-bottom:70px}
+[hidden]{display:none!important}
+button,select,input{font:inherit;color:inherit}
+.dim{color:var(--dim)}
+/* ---- buttons ---- */
+.btn{min-height:44px;min-width:44px;padding:4px 10px;border:1px solid var(--line);border-radius:6px;background:var(--p2);
+  cursor:pointer;touch-action:manipulation;user-select:none}
+.btn:active{filter:brightness(1.4)}
+.btn.sm{min-width:40px;padding:4px 6px}
+.btn.on{background:var(--teal);border-color:var(--teal);color:#021510;font-weight:700}
+.btn.warn.on{background:var(--amb);border-color:var(--amb);color:#201400}
+#blk.on{background:var(--red);border-color:var(--red);color:#fff;box-shadow:0 0 14px var(--red)}
+#frz.on{background:#5aa7ff;border-color:#5aa7ff;color:#02101f}
+.sel{min-height:44px;background:var(--p2);border:1px solid var(--line);border-radius:6px;padding:4px;max-width:100%}
+/* ---- top bar ---- */
+#top{background:var(--p1);border-bottom:1px solid var(--line);padding:6px 8px;z-index:20}
+@media(min-height:600px){#top{position:sticky;top:0}}
+.trow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+.trow:last-child{margin-bottom:0}
+#out{font-weight:700}
+.beats{display:inline-flex;gap:3px;margin-left:4px}
+.beats i{width:9px;height:9px;border-radius:50%;background:var(--line)}
+.beats i.on{background:var(--teal)}
+#blk,#frz{flex:1 1 90px;font-weight:700;letter-spacing:.04em}
+#slicer .btn{flex:1 1 34px;padding-left:2px;padding-right:2px;touch-action:none;user-select:none;-webkit-user-select:none}
+#slicer .lay.on{background:#3d7fb8;border-color:#3d7fb8;color:#fff}
+.faders{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media(max-width:520px){.faders{grid-template-columns:1fr}}
+/* ---- sliders ---- */
+.srow{display:grid;grid-template-columns:62px 1fr 74px;gap:6px;align-items:center;min-height:36px}
+.srow .lbl{color:var(--dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srow .val{font-variant-numeric:tabular-nums;text-align:right;font-size:12px}
+.srow.isdef .val{color:var(--dim)}
+input[type=range]{width:100%;height:34px;margin:0;accent-color:var(--teal);touch-action:pan-y}
+/* ---- layers ---- */
+.layer{display:grid;grid-template-columns:1fr;gap:6px;background:var(--p1);border:1px solid var(--line);border-radius:8px;padding:6px;margin-bottom:6px}
+.layer.sel{border-color:var(--vio)}
+.layer.muted .slots{opacity:.45}
+.strip{display:flex;flex-direction:column;gap:4px}
+.strip .r1{display:flex;gap:4px}
+.lname{flex:1;font-weight:700;font-size:16px;text-align:left}
+.layer.sel .lname{background:var(--vio);color:#1a1230;border-color:var(--vio)}
+.stop{color:var(--red);border-color:#5a2a2a}
+.fxrow{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.fxcell{display:flex;gap:2px}
+.fxcell .fxmain{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.fxcell .fxmain.empty{color:var(--dim);border-style:dashed}
+.err{color:var(--amb);font-size:12px}
+/* wide screens: the layer's controls in one line above its slots, so the slots
+   span the full width and stay 16:9 with no empty space beside them */
+@media(min-width:900px){.strip{flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px 10px}
+  .strip .r1{flex:0 0 auto}.strip .lname{flex:0 0 64px}.strip .srow{flex:1 1 210px}
+  .strip .sel{flex:0 0 130px;width:130px}.strip .fxrow{flex:1 1 240px}.strip .err{flex:1 0 100%}.strip .err:empty{display:none}}
+.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+@media(min-width:700px){.slots{grid-template-columns:repeat(8,1fr)}}
+.slot{position:relative;aspect-ratio:16/9;min-height:50px;border:2px solid var(--line);border-radius:6px;background:#10201e;
+  overflow:hidden;padding:0;cursor:pointer;touch-action:manipulation;color:var(--tx)}
+.slot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.slot .nm{position:absolute;left:0;right:0;bottom:0;padding:1px 3px;font-size:11px;background:rgba(0,0,0,.65);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.slot .ix{position:absolute;top:1px;left:3px;font-size:10px;color:var(--dim);text-shadow:0 0 3px #000}
+.slot.gen{background:linear-gradient(135deg,#3b2f66,#241a44);color:var(--vio)}
+.slot.gen .nm{background:none;font-size:12px;top:0;display:flex;align-items:center;justify-content:center;white-space:normal;text-align:center}
+.slot.gen.pic .nm{background:rgba(0,0,0,.65);font-size:11px;top:auto;display:block;white-space:nowrap;text-align:left}
+.slot.empty{background:var(--bg);border-style:dashed;opacity:.55}
+.slot.play{border-color:var(--teal);box-shadow:0 0 0 2px var(--teal) inset}
+.colrow{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin:0 0 8px}
+/* under the slots: same side margins as a layer's frame, same number of columns */
+.colrow{margin-left:7px;margin-right:7px}
+@media(max-width:699px){.colrow{grid-template-columns:repeat(4,1fr)}}
+.colrow .btn{min-width:0;padding:4px 0;font-weight:700}
+body.edit .slots,body.edit .fxrow,body.edit #mfx{outline:2px dashed var(--amb);outline-offset:2px}
+/* ---- parameter panel ---- */
+.card{background:var(--p1);border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px}
+.card h3{margin:0 0 6px;font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.card h3 .t{flex:1}
+.prow{display:grid;grid-template-columns:1fr 44px;gap:4px;align-items:center}
+.prow .btn{min-height:36px;padding:0}
+.ptext{width:100%;box-sizing:border-box;min-height:40px;margin-bottom:8px;padding:6px 10px;font:inherit;font-size:17px;color:inherit;background:#0006;border:1px solid #fff4;border-radius:8px}
+#pbody{display:grid;grid-template-columns:1fr;gap:2px 16px}
+@media(min-width:800px){#pbody{grid-template-columns:1fr 1fr}}
+#mfx{display:flex;gap:6px;align-items:center;margin-bottom:8px}
+#mfx .fxcell{flex:1}
+/* ---- tabs ---- */
+.tabs{display:flex;gap:6px}
+.tabs .btn{flex:1;font-weight:700}
+/* ---- show ---- */
+.cue{position:relative;background:var(--p1);border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:6px;overflow:hidden}
+.cue.cur{border-color:var(--teal)}
+.cue .l1,.cue .l2,.cue .l3{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+.cue .nr{font-weight:700;color:var(--dim);min-width:22px}
+.cue input[type=text]{flex:1 1 140px;min-height:44px;background:var(--p2);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+.cue input[type=number]{width:78px;min-height:44px;background:var(--p2);border:1px solid var(--line);border-radius:6px;padding:4px}
+.cue .l2 label{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--dim)}
+.cue .l2 select{max-width:130px}
+.bar{height:6px;background:var(--p2);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--teal)}
+.transport{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.transport .btn{flex:1 1 70px}
+/* ---- overlays ---- */
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:50;display:flex;flex-direction:column}
+#picker .hd{display:flex;gap:6px;padding:8px;background:var(--p1);border-bottom:1px solid var(--line)}
+#picker .hd input{flex:1;min-width:0;min-height:44px;background:var(--p2);border:1px solid var(--line);border-radius:6px;padding:4px 10px}
+#picker .ls{flex:1;overflow:auto;padding:8px}
+#picker h4{margin:10px 0 4px;color:var(--dim);font-size:12px;text-transform:uppercase}
+.it{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;text-align:left;margin-bottom:4px;padding:4px 8px;
+  background:var(--p1);border:1px solid var(--line);border-radius:6px;cursor:pointer}
+.it.gen{color:var(--vio)}
+.it.none{color:var(--amb)}
+.it img{width:64px;height:36px;object-fit:cover;border-radius:3px;background:#000}
+.it .ph{width:64px;height:36px}
+#pin{align-items:center;justify-content:center;gap:12px}
+#pin input{font-size:32px;width:7em;text-align:center;letter-spacing:.3em;background:var(--p2);border:1px solid var(--line);border-radius:8px;padding:8px}
+#conn{position:fixed;top:0;left:0;right:0;z-index:60;background:var(--amb);color:#201400;text-align:center;font-weight:700;padding:6px}
+#toast{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);max-width:92vw;z-index:70;background:var(--red);color:#fff;
+  padding:8px 14px;border-radius:8px;font-weight:600}
+#toast.ok{background:var(--teal);color:#021510}
+main{padding:8px}
+</style>
+</head>
+<body>
+<div id="conn" hidden>Disconnected – trying to reconnect…</div>
+
+<!-- top bar: output, tempo, blackout/freeze, master and crossfader, tabs -->
+<header id="top">
+  <div class="trow">
+    <span id="out" class="dim">–</span><span id="fps" class="dim"></span>
+    <span><b id="bpm">---</b> BPM</span>
+    <button class="btn" id="tap">TAP</button>
+    <button class="btn" id="bpm120" title="Reset tempo to 120 BPM">120</button>
+    <button class="btn" id="accent" title="Beat accents on / off">Accents</button>
+    <span class="beats" id="beats"><i></i><i></i><i></i><i></i></span>
+    <span style="flex:1"></span>
+    <button class="btn warn" id="edit">Edit</button>
+    <button class="btn" id="save">Save</button>
+  </div>
+  <div class="trow">
+    <button class="btn" id="blk">BLACKOUT</button>
+    <button class="btn" id="frz">FREEZE</button>
+  </div>
+  <!-- beat slicer: which layers it covers, and the notes - on only while a note is held down -->
+  <div class="trow" id="slicer"><span class="dim">Slicer</span></div>
+  <div class="faders" id="faders"></div>
+  <div class="tabs" style="margin-top:6px">
+    <button class="btn on" id="tabLive">Live</button>
+    <button class="btn" id="tabShow">Show</button>
+  </div>
+</header>
+
+<main>
+  <!-- live tab: master effects, layer grid, column buttons, parameter panel -->
+  <section id="live">
+    <div id="mfx"><b style="min-width:62px">Master fx</b></div>
+    <div id="grid"></div>
+    <div class="colrow" id="cols"></div>
+    <div class="card">
+      <h3><span class="t" id="ptitle">Parameters</span><button class="btn sm" id="pback" hidden>Selected layer</button></h3>
+      <div id="pbody"></div>
+    </div>
+  </section>
+
+  <!-- show tab: cue list and transport -->
+  <section id="show" hidden>
+    <div class="transport" id="transport"></div>
+    <div class="transport">
+      <button class="btn" id="addState">Add cue from current state</button>
+      <button class="btn" id="addEmpty">Add empty cue</button>
+    </div>
+    <div id="cues"></div>
+  </section>
+</main>
+
+<div id="picker" class="ov" hidden></div>
+<div id="pin" class="ov" hidden>
+  <div style="font-size:20px;font-weight:700">TurVJ – enter PIN</div>
+  <div class="dim">number from the header of the device panel</div>
+  <input id="pinIn" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN">
+  <div id="pinMsg" style="color:var(--amb);min-height:1.3em"></div>
+  <button class="btn on" id="pinOk" style="min-width:140px">Connect</button>
+</div>
+<div id="toast" hidden></div>
+
+<script>
+/* Thumbnails need the PIN, and the PIN must not travel in a URL (URLs end up in
+   histories and logs). So they are fetched with the X-Pin header and shown
+   through blob: URLs. An <img> first gets a transparent placeholder; when its
+   picture arrives every <img data-thumb="name"> is updated. A failed fetch
+   fires 'error' on the image, so the page's fallback (the clip name) shows. */
+const THUMB_BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+const thumbCache = new Map();   // key -> blob URL, '' while loading, null if it failed
+// key: a clip file name, or 'source:<file>' / 'effect:<file>' for the picture of a shader
+function thumbPath(key) {
+  const m = /^(source|effect):(.*)$/.exec(key);
+  return m ? '/thumb?name=' + encodeURIComponent(m[2]) + '&kind=' + m[1] : '/thumb?name=' + encodeURIComponent(key);
+}
+// The server is single-threaded and decodes a clip's first frame when it has no .jpg: a few pictures at a
+// time, so that /api/cmd and /api/state are not starved behind a hundred thumbnails.
+const THUMB_PARALLEL = 2;
+const thumbQueue = [];
+let thumbBusy = 0;
+function thumbPump() {
+  while (thumbBusy < THUMB_PARALLEL && thumbQueue.length) {
+    thumbBusy++;
+    thumbQueue.shift()().finally(() => { thumbBusy--; thumbPump(); });
+  }
+}
+function thumbUrl(name) {
+  const hit = thumbCache.get(name);
+  if (hit) return hit;
+  if (hit === undefined) {
+    thumbCache.set(name, '');
+    thumbQueue.push(() => thumbFetch(name));
+    thumbPump();
+  }
+  return THUMB_BLANK;
+}
+function thumbFetch(name) {
+  let pinNow = '';
+  try { pinNow = localStorage.getItem('turvj_pin') || ''; } catch (e) { /* private mode */ }
+  return fetch(thumbPath(name), { headers: { 'X-Pin': pinNow } })
+    .then(r => { if (!r.ok) throw new Error('thumb'); return r.blob(); })
+    .then(blob => {
+      const url = URL.createObjectURL(blob);
+      thumbCache.set(name, url);
+      document.querySelectorAll('img[data-thumb]').forEach(img => {
+        if (img.getAttribute('data-thumb') === name) img.src = url;
+      });
+    })
+    .catch(() => {
+      thumbCache.set(name, null);
+      setTimeout(() => thumbCache.delete(name), 15000);   // try again later (e.g. after the PIN was entered)
+      document.querySelectorAll('img[data-thumb]').forEach(img => {
+        if (img.getAttribute('data-thumb') === name) img.dispatchEvent(new Event('error'));
+      });
+    });
+}
+
+'use strict';
+/* ================= basics ================= */
+const MOCK = /[?&]mock=1/.test(location.search);
+const XITIONS = [['fade', 'fade'], ['wipe', 'wipe'], ['wipev', 'vertical'], ['diagonal', 'diagonal'], ['iris', 'iris'],
+  ['clock', 'clock'], ['blinds', 'blinds'], ['checker', 'checker'], ['dissolve', 'noise'], ['blocks', 'blocks'],
+  ['glitch', 'glitch'], ['dip', 'to black']];   // order = tv_xition
+const TR_MAX = 5;           // transition: ctl value 0..1 = 0..5 s; state.transition is assumed to be in seconds
+const HOLD = 1000;           // ms during which polled values for a touched control are ignored
+const $ = id => document.getElementById(id);
+const now = () => performance.now();
+const clean = s => String(s).replace(/[\r\n]+/g, ' ').trim();       // never let user text break the line protocol
+const ext = n => /^cam:\d+$/.test(n) ? 'Camera ' + n.slice(4) : String(n).replace(/\.[^.]+$/, '');
+const f3 = v => (+v).toFixed(3);
+const store = {
+  get(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
+};
+// tiny DOM builder: attrs 'text', 'on<event>' and plain attributes
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in attrs || {}) {
+    const v = attrs[k];
+    if (k === 'text') e.textContent = v;
+    else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids) if (c != null) e.append(c);
+  return e;
+}
+
+let S = null;                                   // last /api/state
+let LIB = { blends: [], clips: [], sources: [], effects: [] };
+let libRev = -2;
+let editMode = false;
+let panelTarget = null;                         // null = automatic (selected layer), else {t:'fx'|'mfx',L,i}
+let tab = 'live';
+let stateAt = 0;                                // when S arrived (for cue progress interpolation)
+const holds = {};                               // key -> time of last user touch
+const hold = k => { holds[k] = now(); };
+const held = k => now() - (holds[k] || -1e9) < HOLD;
+
+/* ================= toast ================= */
+let toastTimer = null;
+function toast(msg, ok) {
+  const t = $('toast');
+  t.textContent = msg; t.className = ok ? 'ok' : ''; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2200);
+}
+
+/* ================= network ================= */
+let pin = store.get('turvj_pin');
+// every /api/ call goes through here; returns {status, text}
+async function api(path, opts) {
+  opts = opts || {};
+  if (MOCK) return mockApi(path, opts);
+  const ctl = new AbortController();
+  const to = setTimeout(() => ctl.abort(), 3000);
+  try {
+    const r = await fetch(path, {
+      method: opts.method || 'GET', body: opts.body, cache: 'no-store', signal: ctl.signal,
+      headers: Object.assign({ 'X-Pin': pin }, opts.headers || {})
+    });
+    const text = await r.text();
+    if (r.status === 403) { askPin(pin ? 'Wrong PIN' : ''); const e = new Error('pin'); e.pin = true; throw e; }
+    return { status: r.status, text };
+  } finally { clearTimeout(to); }
+}
+// the one place commands are sent; `text` may hold several lines. Returns true on success.
+async function cmd(text, soon) {
+  try {
+    const r = await api('/api/cmd', { method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: text });
+    if (r.status !== 200) { toast('Command failed: ' + (r.text || r.status).toString().slice(0, 80)); return false; }
+    if (soon !== false) pollSoon();
+    return true;
+  } catch (e) {
+    if (!e.pin) toast('Could not send command');
+    return false;
+  }
+}
+const cmdQ = text => cmd(text, false);     // continuous controls: no extra poll
+
+/* ================= PIN ================= */
+let pinOpen = false;
+function askPin(msg) {
+  pinOpen = true; $('pin').hidden = false; $('pinMsg').textContent = msg || '';
+  $('pinIn').value = ''; setTimeout(() => $('pinIn').focus(), 50);
+}
+function submitPin() {
+  const v = $('pinIn').value.trim();
+  if (!/^\d{4,8}$/.test(v)) { $('pinMsg').textContent = 'PIN has 4 to 8 digits'; return; }
+  pin = v; store.set('turvj_pin', v); pinOpen = false; $('pin').hidden = true; libRev = -2; poll();
+}
+$('pinOk').onclick = submitPin;
+$('pinIn').addEventListener('keydown', e => { if (e.key === 'Enter') submitPin(); });
+
+/* ================= polling ================= */
+let pollTimer = null, polling = false, fails = 0;
+function schedule(ms) { clearTimeout(pollTimer); pollTimer = setTimeout(poll, ms); }
+function pollSoon() { if (!polling) schedule(40); }
+function setConn(ok) { $('conn').hidden = ok; }
+async function poll() {
+  if (polling || document.hidden || pinOpen) return;
+  polling = true;
+  try {
+    const r = await api('/api/state');
+    if (r.status !== 200) throw new Error('http ' + r.status);
+    S = JSON.parse(r.text); stateAt = now(); fails = 0; setConn(true);
+    if (S.librev !== libRev) await loadLib();
+    render();
+  } catch (e) {
+    if (!e.pin && ++fails >= 2) setConn(false);
+  } finally { polling = false; if (!document.hidden && !pinOpen) schedule(250); }
+}
+async function loadLib() {
+  try {
+    const r = await api('/api/library');
+    if (r.status !== 200) return;
+    LIB = JSON.parse(r.text); libRev = S.librev;
+    fillBlends(); panelKey = '';
+  } catch (e) { /* retried on next poll */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(pollTimer); else poll(); });
+
+/* ================= library helpers ================= */
+const srcName = f => { const s = LIB.sources.find(x => x.file === f); return s ? s.name : ext(f); };
+const fxName = f => { if (!f) return ''; const s = LIB.effects.find(x => x.file === f); return s ? s.name : ext(f); };
+const isTextSrc = f => { const s = LIB.sources.find(x => x.file === f); return !!(s && s.text); };
+const slotName = s => s.kind === 2 ? (isTextSrc(s.name) && s.text ? '“' + s.text + '”' : srcName(s.name)) : ext(s.name);
+
+/* ================= sliders ================= */
+// Slider row: sends while dragging (max ~20/s, trailing value always delivered),
+// and ignores polled values for HOLD ms after the last touch.
+function mkRow(label, onChange, fmt) {
+  const valEl = h('span', { class: 'val' });
+  const inp = h('input', { type: 'range', min: 0, max: 1000, value: 0 });
+  const row = h('div', { class: 'srow' }, h('span', { class: 'lbl', text: label }), inp, valEl);
+  let touched = -1e9, down = false, last = 0, timer = null, pending = null;
+  const flush = () => { timer = null; if (pending !== null) { const v = pending; pending = null; last = now(); onChange(v); } };
+  inp.addEventListener('input', () => {
+    touched = now();
+    const v = inp.value / 1000; valEl.textContent = fmt(v); pending = v;
+    const wait = 50 - (now() - last);
+    if (wait <= 0) { clearTimeout(timer); flush(); } else if (!timer) timer = setTimeout(flush, wait);
+  });
+  inp.addEventListener('change', () => { clearTimeout(timer); flush(); });
+  inp.addEventListener('pointerdown', () => { down = true; touched = now(); });
+  const up = () => { down = false; touched = now(); };
+  inp.addEventListener('pointerup', up); inp.addEventListener('pointercancel', up);
+  return {
+    row, inp,
+    // v: 0..1; text overrides the label; force ignores the touch hold
+    set(v, text, force) {
+      if (!force && (down || now() - touched < HOLD)) return;
+      inp.value = Math.round(Math.max(0, Math.min(1, v)) * 1000);
+      valEl.textContent = text != null ? text : fmt(v);
+    }
+  };
+}
+
+/* ================= pickers (full-screen lists with search) ================= */
+function closePicker() { $('picker').hidden = true; $('picker').replaceChildren(); }
+// groups: [{title, items:[{label, cls, thumb, onpick}]}]
+function openPicker(title, groups) {
+  const search = h('input', { type: 'search', placeholder: 'Search…', autocomplete: 'off' });
+  const list = h('div', { class: 'ls' });
+  const entries = [];
+  for (const g of groups) {
+    const head = h('h4', { text: g.title }); list.append(head);
+    const mine = [];
+    for (const it of g.items) {
+      const btn = h('button', { class: 'it ' + (it.cls || ''), onclick: () => { closePicker(); it.onpick(); } });
+      if (it.thumb) {
+        const img = h('img', { loading: 'lazy', alt: '', 'data-thumb': it.thumb, src: thumbUrl(it.thumb) });
+        img.onerror = () => img.replaceWith(h('span', { class: 'ph' }));
+        btn.append(img);
+      }
+      btn.append(h('span', { text: it.label }));
+      list.append(btn); mine.push({ btn, key: it.label.toLowerCase() });
+    }
+    entries.push({ head, mine });
+  }
+  search.addEventListener('input', () => {
+    const q = search.value.trim().toLowerCase();
+    for (const g of entries) {
+      let any = false;
+      for (const m of g.mine) { const show = !q || m.key.includes(q); m.btn.hidden = !show; any = any || show; }
+      g.head.hidden = !any;
+    }
+  });
+  const hd = h('div', { class: 'hd' }, h('b', { text: title, style: 'align-self:center;max-width:30%;overflow:hidden' }), search,
+    h('button', { class: 'btn', text: 'Close', onclick: closePicker }));
+  $('picker').replaceChildren(hd, list); $('picker').hidden = false;
+}
+function pickSlot(L, c) {
+  openPicker(`V${L + 1} · slot ${c + 1}`, [
+    { title: 'Slot', items: [{ label: 'Empty slot', cls: 'none', onpick: () => cmd(`slot ${L} ${c} empty`) }] },
+    { title: 'Clips', items: LIB.clips.map(n => ({ label: ext(n), thumb: n, onpick: () => cmd(`slot ${L} ${c} clip ${clean(n)}`) })) },
+    { title: 'Generators', items: LIB.sources.map(s => ({ label: s.name, cls: 'gen', thumb: 'source:' + s.file, onpick: () => cmd(`slot ${L} ${c} source ${clean(s.file)}`) })) }
+  ]);
+}
+function pickEffect(L, j) {
+  openPicker(L < 0 ? `Master effect ${j + 1}` : `V${L + 1} · effect ${j + 1}`, [
+    { title: 'Effect', items: [{ label: 'No effect', cls: 'none', onpick: () => cmd(`fx ${L} ${j} none`) }] },
+    { title: 'Effects', items: LIB.effects.map(e => ({ label: e.name, thumb: 'effect:' + e.file, onpick: () => cmd(`fx ${L} ${j} ${clean(e.file)}`) })) }
+  ]);
+}
+
+/* ================= top bar ================= */
+const sTop = {};
+function buildTop() {
+  sTop.master = mkRow('Master', v => cmdQ(`ctl master 0 0 ${f3(v)}`), v => Math.round(v * 100) + '%');
+  sTop.xf = mkRow('Crossfade', v => cmdQ(`ctl crossfade 0 0 ${f3(v)}`), v => 'A ' + Math.round((1 - v) * 100) + ' / B ' + Math.round(v * 100));
+  $('faders').append(sTop.master.row, sTop.xf.row);
+  $('tap').onclick = () => cmd('tap');
+  $('bpm120').onclick = () => cmd('ctl bpmreset 0 0 1');
+  $('accent').onclick = () => cmd('ctl accent 0 0 1');
+  $('blk').onclick = () => cmd('ctl blackout 0 0 1');
+  $('frz').onclick = () => cmd('ctl freeze 0 0 1');
+  sTop.slLay = [0, 1, 2, 3].map(i => h('button', { class: 'btn lay', title: 'Slicer affects layer ' + (i + 1), onclick: () => cmd(`ctl slicelayer ${i} 0 1`) }, 'V' + (i + 1)));
+  sTop.slKey = [0, 1, 2, 3, 4, 5].map(i => {
+    const b = h('button', { class: 'btn', title: 'Hold: repeats a section as long as this note' }, '1/' + (1 << i));
+    let down = false; /* a key is on only while a finger is on it */
+    let sent = Promise.resolve(); /* press and release go out one after the other, so a release cannot overtake its press */
+    const off = async () => { for (let n = 0; n < 6 && !(await cmd(`ctl slice ${i} 0 0`, false)); n++) await new Promise(r => setTimeout(r, 300)); };
+    const up = () => { if (down) { down = false; sent = sent.then(off); } };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); down = true; try { b.setPointerCapture(e.pointerId); } catch (x) {} sent = sent.then(() => cmd(`ctl slice ${i} 0 1`)); });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => b.addEventListener(n, up));
+    document.addEventListener('visibilitychange', () => { if (document.hidden) up(); });
+    window.addEventListener('pagehide', up);
+    b.addEventListener('contextmenu', e => e.preventDefault());
+    return b;
+  });
+  $('slicer').append(...sTop.slLay, ...sTop.slKey);
+  $('save').onclick = async () => { if (await cmd('save', false)) toast('Saved', true); };
+  $('edit').onclick = () => { editMode = !editMode; document.body.classList.toggle('edit', editMode); $('edit').classList.toggle('on', editMode); LY.forEach(l => l.slots.forEach(s => { s.key = ''; })); if (S) renderGrid(); };
+  $('tabLive').onclick = () => setTab('live');
+  $('tabShow').onclick = () => setTab('show');
+}
+function setTab(t) {
+  tab = t; $('live').hidden = t !== 'live'; $('show').hidden = t !== 'show';
+  $('tabLive').classList.toggle('on', t === 'live'); $('tabShow').classList.toggle('on', t === 'show');
+  if (S) render();
+}
+function renderTop() {
+  $('out').textContent = S.output || '–';
+  $('fps').textContent = (+S.fps).toFixed(0) + ' fps';
+  $('bpm').textContent = (+S.bpm).toFixed(1);
+  $('accent').classList.toggle('on', S.accent !== 0);
+  const b = Math.floor(S.beat) % 4;
+  [...$('beats').children].forEach((e, i) => e.classList.toggle('on', i === b));
+  $('blk').classList.toggle('on', !!S.blackout);
+  $('frz').classList.toggle('on', !!S.freeze);
+  sTop.slLay.forEach((b, i) => b.classList.toggle('on', !!(S.slicelayers >> i & 1)));
+  sTop.slKey.forEach((b, i) => b.classList.toggle('on', S.slice === 1 << i));
+  sTop.master.set(S.master); sTop.xf.set(S.crossfade);
+}
+
+/* ================= effect cell (layer L, or master when L = -1) ================= */
+function fxData(L, j) { return L < 0 ? S.masterfx[j] : S.layers[L].fx[j]; }
+function buildFxCell(L, j) {
+  const o = {};
+  o.main = h('button', { class: 'btn fxmain', onclick: () => {
+    if (editMode) pickEffect(L, j);
+    else if (fxData(L, j).name) cmd(`ctl fx ${L} ${j} 1`);
+    else toast('Pick an effect in Edit mode');
+  } });
+  o.par = h('button', { class: 'btn sm', text: 'Par.', title: 'parameters', onclick: () => openParams({ t: L < 0 ? 'mfx' : 'fx', L: Math.max(L, 0), i: j }) });
+  o.el = h('div', { class: 'fxcell' }, o.main, o.par);
+  o.update = () => {
+    const f = fxData(L, j), nm = fxName(f.name);
+    o.main.textContent = nm || '— effect —';
+    o.main.classList.toggle('empty', !f.name);
+    o.main.classList.toggle('on', !!(f.name && f.on));
+    o.par.hidden = !f.name;
+  };
+  return o;
+}
+
+/* ================= layer grid ================= */
+const LY = [], mfxCells = [];
+function buildSlot(L, i) {
+  const o = { key: '' };
+  o.btn = h('button', { class: 'slot empty', onclick: () => {
+    if (editMode) pickSlot(L, i);
+    else if (S.layers[L].slots[i].kind) cmd(`ctl trigger ${L} ${i} 1`);
+  } });
+  return o;
+}
+function buildLayer(L) {
+  const o = {};
+  o.name = h('button', { class: 'btn lname', text: 'V' + (L + 1), onclick: () => { cmd(`ctl select ${L} 0 1`); } });
+  o.mute = h('button', { class: 'btn sm warn', text: 'M', title: 'Bypass (mute)', onclick: () => cmd(`ctl bypass ${L} 0 1`) });
+  o.sideA = h('button', { class: 'btn sm', text: 'A', title: 'Crossfader side A', onclick: () => cmd(`ctl side ${L} 1 1`) });
+  o.sideB = h('button', { class: 'btn sm', text: 'B', title: 'Crossfader side B', onclick: () => cmd(`ctl side ${L} 2 1`) });
+  o.stop = h('button', { class: 'btn sm stop', text: 'STOP', onclick: () => cmd(`ctl clear ${L} 0 1`) });
+  o.op = mkRow('Opacity', v => cmdQ(`ctl opacity ${L} 0 ${f3(v)}`), v => Math.round(v * 100) + '%');
+  o.tr = mkRow('Trans.', v => cmdQ(`ctl transition ${L} 0 ${f3(v)}`), v => (v * TR_MAX).toFixed(1) + ' s');
+  o.blend = h('select', { class: 'sel', onchange: () => {
+    // the server only knows "blend +1/-1": send the needed number of steps in one request
+    hold('b' + L);
+    const d = +o.blend.value - S.layers[L].blend;
+    if (d) cmd(Array(Math.abs(d)).fill(`ctl blend ${L} ${d > 0 ? 1 : -1} 1`).join('\n'));
+  } });
+  // transition kind: the tokens are the server's (tv_xition_id), the labels are the panel's (tv_xition_name)
+  o.xi = h('select', { class: 'sel', title: 'Transition type', onchange: () => {
+    hold('x' + L);
+    cmd(`xition ${L} ${o.xi.value}`);
+  } });
+  XITIONS.forEach(([id, label]) => o.xi.append(h('option', { value: id, text: label })));
+  o.fx = [buildFxCell(L, 0), buildFxCell(L, 1)];
+  o.err = h('div', { class: 'err' });
+  o.slots = [];
+  o.slotsEl = h('div', { class: 'slots' });
+  o.root = h('div', { class: 'layer' },
+    h('div', { class: 'strip' },
+      h('div', { class: 'r1' }, o.name, o.mute, o.sideA, o.sideB, o.stop),
+      o.op.row, o.tr.row, o.xi, o.blend,
+      h('div', { class: 'fxrow' }, o.fx[0].el, o.fx[1].el), o.err),
+    o.slotsEl);
+  return o;
+}
+// The grid has as many columns as the composition (8 to 32): slots and column
+// buttons are added or removed to match. A row of the page holds 8 (4 on a phone).
+let colBtns = [], colAdd, colDel;
+function ensureColumns(n) {
+  for (let L = 0; L < 4; L++) {
+    const o = LY[L];
+    while (o.slots.length < n) { const s = buildSlot(L, o.slots.length); o.slots.push(s); o.slotsEl.append(s.btn); }
+    while (o.slots.length > n) o.slots.pop().btn.remove();
+  }
+  while (colBtns.length < n) {
+    const c = colBtns.length;
+    const b = h('button', { class: 'btn', text: String(c + 1), title: 'Trigger column ' + (c + 1), onclick: () => cmd(`ctl column ${c} 0 1`) });
+    colBtns.push(b); colAdd.before(b);
+  }
+  while (colBtns.length > n) colBtns.pop().remove();
+  colAdd.hidden = n >= 32;
+}
+// Says why a column cannot be removed (the server refuses with a bare failure).
+function removeColumn() {
+  const n = S ? S.layers[0].slots.length : 0;
+  if (n && n < 9) { toast('Minimum 8 columns'); return; }
+  if (n && S.layers.some(ly => ly.slots[n - 1] && ly.slots[n - 1].kind !== 0)) { toast('Last column is not empty'); return; }
+  cmd('columns remove');
+}
+function buildGrid() {
+  for (let L = 3; L >= 0; L--) { LY[L] = buildLayer(L); $('grid').append(LY[L].root); }   // top layer first
+  colAdd = h('button', { class: 'btn', text: '+', title: 'Add column', onclick: () => cmd('columns add') });
+  colDel = h('button', { class: 'btn', text: '−', title: 'Remove last column (must be empty)', onclick: removeColumn });
+  $('cols').append(colAdd, colDel);
+  ensureColumns(8);
+  for (let j = 0; j < 2; j++) { mfxCells[j] = buildFxCell(-1, j); $('mfx').append(mfxCells[j].el); }
+}
+function fillBlends() {
+  for (let L = 0; L < 4; L++) {
+    const sel = LY[L].blend; sel.replaceChildren();
+    LIB.blends.forEach((n, i) => sel.append(h('option', { value: i, text: n })));
+    if (S) sel.value = S.layers[L].blend;
+  }
+}
+function renderSlot(o, s, playing, i) {
+  const key = s.kind + '|' + s.name + '|' + LIB.sources.length;
+  if (o.key !== key) {
+    o.key = key; o.btn.replaceChildren(h('span', { class: 'ix', text: String(i + 1) }));
+    o.btn.className = 'slot ' + (s.kind === 2 ? 'gen' : s.kind === 1 ? 'clip' : 'empty');
+    if (s.kind === 1) {
+      const img = h('img', { alt: '', 'data-thumb': s.name, src: thumbUrl(s.name) });
+      img.onerror = () => img.remove();
+      o.btn.append(img, h('span', { class: 'nm', text: ext(s.name) }));
+    } else if (s.kind === 2) {
+      const img = h('img', { alt: '', 'data-thumb': 'source:' + s.name, src: thumbUrl('source:' + s.name) });
+      img.onerror = () => { img.remove(); o.btn.classList.remove('pic'); };
+      o.btn.classList.add('pic');
+      o.btn.append(img, h('span', { class: 'nm', text: slotName(s) }));
+    }
+    else if (editMode) o.btn.append(h('span', { class: 'nm', text: '+' }));
+  }
+  o.btn.classList.toggle('play', playing);
+}
+function renderGrid() {
+  ensureColumns(S.layers[0].slots.length);
+  for (let L = 0; L < 4; L++) {
+    const o = LY[L], ly = S.layers[L];
+    o.root.classList.toggle('sel', S.selected === L);
+    o.root.classList.toggle('muted', !!ly.bypass);
+    o.mute.classList.toggle('on', !!ly.bypass);
+    o.sideA.classList.toggle('on', ly.side === 1);
+    o.sideB.classList.toggle('on', ly.side === 2);
+    o.op.set(ly.opacity);
+    o.tr.set(Math.min(1, ly.transition / TR_MAX));
+    if (!held('b' + L) && +o.blend.value !== ly.blend) o.blend.value = ly.blend;
+    if (!held('x' + L) && ly.xition && o.xi.value !== ly.xition) o.xi.value = ly.xition;
+    o.err.textContent = ly.error || '';
+    o.fx.forEach(f => f.update());
+    ly.slots.forEach((s, i) => { if (o.slots[i]) renderSlot(o.slots[i], s, ly.active === i, i); });
+  }
+  mfxCells.forEach(f => f.update());
+}
+
+/* ================= parameter panel ================= */
+let panelKey = '', panelRows = [];
+function openParams(t) {
+  panelTarget = t; setTab('live'); renderPanel();
+  $('ptitle').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+// what the panel currently addresses: explicit target, else selected layer's generator / first named effect
+function resolveTarget() {
+  let t = panelTarget;
+  if (!t) {
+    const L = S.selected, ly = S.layers[L];
+    if (ly.active >= 0 && ly.slots[ly.active].kind === 2) t = { t: 'slot', L, i: ly.active };
+    else { const j = ly.fx.findIndex(f => f.name); if (j >= 0) t = { t: 'fx', L, i: j }; }
+  }
+  if (!t) return null;
+  let obj, title;
+  if (t.t === 'slot') { obj = S.layers[t.L].slots[t.i]; if (obj.kind !== 2) return null; title = `V${t.L + 1} · generator`; }
+  else if (t.t === 'fx') { obj = S.layers[t.L].fx[t.i]; title = `V${t.L + 1} · effect ${t.i + 1}`; }
+  else { obj = S.masterfx[t.i]; title = `Master effect ${t.i + 1}`; }
+  if (!obj.name) return null;
+  const def = (t.t === 'slot' ? LIB.sources : LIB.effects).find(x => x.file === obj.name) || null;
+  return { t, obj, def, title: title + ' · ' + (t.t === 'slot' ? srcName(obj.name) : fxName(obj.name)) };
+}
+const fmtVal = x => Math.abs(x) >= 100 ? x.toFixed(0) : Math.abs(x) >= 10 ? x.toFixed(1) : x.toFixed(2);
+function paramCmd(t, k, v) { return `param ${t.t} ${t.t === 'mfx' ? 0 : t.L} ${t.i} ${k} ${v}`; }
+let panelText = null;
+function renderPanel() {
+  const r = resolveTarget();
+  $('pback').hidden = !panelTarget;
+  if (!r) {
+    if (panelKey !== 'none') { panelKey = 'none'; panelRows = []; $('pbody').replaceChildren(h('div', { class: 'dim', text: 'Selected layer has no generator or effect with parameters.' })); }
+    $('ptitle').textContent = 'Parameters' + (panelTarget ? '' : ' · L' + (S.selected + 1));
+    return;
+  }
+  const { t, obj, def } = r;
+  $('ptitle').textContent = 'Parameters · ' + r.title;
+  const params = def ? def.params.slice(0, 8) : Array.from({ length: 8 }, (_, k) => ({ label: 'Parameter ' + (k + 1), min: 0, max: 1, def: 0.5 }));
+  const key = [t.t, t.L, t.i, obj.name, !!def, LIB.sources.length, LIB.effects.length].join('|');
+  if (key !== panelKey) {
+    panelKey = key; panelRows = [];
+    const rows = params.map((d, k) => {
+      const span = d.max - d.min, norm = x => span ? (x - d.min) / span : 0;
+      const row = mkRow(d.label, v => cmdQ(paramCmd(t, k, f3(v))), v => fmtVal(d.min + span * v));
+      const reset = () => {
+        cmd(paramCmd(t, k, -1)); hold('p' + k);
+        row.set(norm(d.def), fmtVal(d.def) + ' default', true); row.row.classList.add('isdef');
+      };
+      row.inp.addEventListener('dblclick', reset);
+      row.inp.addEventListener('input', () => row.row.classList.remove('isdef'));
+      const rb = h('button', { class: 'btn sm', text: '↺', title: 'default', onclick: reset });
+      panelRows.push({ row, d, norm });
+      return h('div', { class: 'prow' }, row.row, rb);
+    });
+    if (!def) rows.unshift(h('div', { class: 'err', text: 'Library does not know “' + obj.name + '” – generic parameters 0..1.' }));
+    panelText = null;
+    if (t.t === 'slot' && def && def.text) {
+      panelText = h('input', { type: 'text', class: 'ptext', maxlength: 90, placeholder: 'Text (| = new line)', value: obj.text || '' });
+      panelText.addEventListener('input', () => cmdQ(`text ${t.L} ${t.i} ${panelText.value.replace(/\s+/g, ' ')}`));
+      rows.unshift(panelText);
+    }
+    $('pbody').replaceChildren(...rows);
+  }
+  if (panelText && document.activeElement !== panelText && panelText.value !== (obj.text || '')) panelText.value = obj.text || '';
+  panelRows.forEach((pr, k) => {
+    const p = obj.p && obj.p[k] != null ? obj.p[k] : -1, d = pr.d;
+    const isDef = p < 0, real = isDef ? d.def : d.min + (d.max - d.min) * p;
+    pr.row.set(isDef ? pr.norm(d.def) : p, fmtVal(real) + (isDef ? ' default' : ''));
+    if (!held('p' + k)) pr.row.row.classList.toggle('isdef', isDef);
+  });
+}
+$('pback').onclick = () => { panelTarget = null; panelKey = ''; renderPanel(); };
+
+/* ================= show: cue list ================= */
+let cueSig = '', cueTouch = -1e9, cueCards = [];
+function buildTransport() {
+  const T = $('transport');
+  const b = (txt, c, id) => h('button', { class: 'btn', id, text: txt, onclick: () => cmd(c) });
+  T.append(b('▶ Play', 'cue play'), b('■ Stop', 'cue stop'), b('⏮ Back', 'cue prev'), b('⏭ Next', 'cue next'),
+    h('button', { class: 'btn', id: 'loop', text: '⟲ Loop', onclick: () => cmd('cue loop ' + (S && S.cues.loop ? 0 : 1)) }),
+    h('span', { id: 'cstat', class: 'dim', style: 'align-self:center;flex:2 1 120px' }));
+  $('addState').onclick = () => {
+    const n = S.cues.list.length + 1;
+    cmd(`cue add 8 b ${S.layers.map(l => l.active >= 0 ? l.active : -1).join(' ')} Cue ${n}`);
+  };
+  $('addEmpty').onclick = () => cmd(`cue add 8 b -1 -1 -1 -1 Cue ${S.cues.list.length + 1}`);
+  $('cues').addEventListener('input', () => { cueTouch = now(); });
+  $('cues').addEventListener('pointerdown', () => { cueTouch = now(); });
+}
+function cueSecs(c) { return c.unit === 'b' ? c.dur * 60 / (S.bpm || 120) : c.dur; }
+function renderCues() {
+  const L = S.cues.list;
+  $('loop').classList.toggle('on', !!S.cues.loop);
+  $('cstat').textContent = (S.cues.running ? 'Running' : 'Stopped') + (S.cues.index >= 0 ? ` · cue ${S.cues.index + 1}/${L.length}` : '') + ` · ${L.length} cues`;
+  // slot names appear in the column selectors, so they are part of the signature
+  const sig = JSON.stringify([L, S.layers.map(l => l.slots.map(s => s.kind ? s.name : ''))]);
+  if (sig !== cueSig && now() - cueTouch > 1500) {        // do not rebuild under a finger / open select
+    cueSig = sig; cueCards = [];
+    $('cues').replaceChildren(...(L.length ? L.map(buildCue) : [h('div', { class: 'dim', text: 'No cues yet. Add the first one with a button above.' })]));
+  }
+  cueCards.forEach((c, i) => c.el.classList.toggle('cur', S.cues.index === i));
+  tickBars();
+}
+function buildCue(c, i) {
+  const o = {};
+  const send = () => {
+    const dur = Math.max(0.1, parseFloat(o.dur.value) || 1);
+    const cols = o.sel.map(s => s.value).join(' ');
+    cmd(`cue set ${i} ${dur} ${o.unit.value} ${cols} ${clean(o.name.value) || 'Cue ' + (i + 1)}`);
+  };
+  o.name = h('input', { type: 'text', value: c.name, onchange: send });
+  o.dur = h('input', { type: 'number', min: 0.1, step: 0.5, value: c.dur, inputmode: 'decimal', onchange: send });
+  o.unit = h('select', { class: 'sel', onchange: send }, h('option', { value: 's', text: 'seconds' }), h('option', { value: 'b', text: 'beats' }));
+  o.unit.value = c.unit;
+  o.sel = [0, 1, 2, 3].map(L => {
+    const s = h('select', { class: 'sel', onchange: send },
+      h('option', { value: -1, text: 'no change' }), h('option', { value: -2, text: 'stop' }),
+      ...Array.from({ length: S.layers[L].slots.length }, (_, k) => {
+        const sl = S.layers[L].slots[k];
+        return h('option', { value: k, text: (k + 1) + (sl.kind ? ' · ' + slotName(sl) : '') });
+      }));
+    s.value = c.cols[L]; return s;
+  });
+  o.bar = h('i');
+  const mv = (to) => cmd(`cue move ${i} ${to}`);
+  o.el = h('div', { class: 'cue' },
+    h('div', { class: 'l1' }, h('span', { class: 'nr', text: String(i + 1) }), o.name, o.dur, o.unit),
+    h('div', { class: 'l2' }, ...o.sel.map((s, L) => h('label', {}, 'V' + (L + 1), s))),
+    h('div', { class: 'l3' },
+      h('button', { class: 'btn on', text: 'GO', onclick: () => cmd(`cue go ${i}`) }),
+      h('button', { class: 'btn', text: 'Duplicate', onclick: () => {
+        // append a copy, then move it right behind the original
+        const n = S.cues.list.length, cl = S.cues.list[i];
+        cmd(`cue add ${cl.dur} ${cl.unit} ${cl.cols.join(' ')} ${clean(cl.name)}\ncue move ${n} ${i + 1}`);
+      } }),
+      h('button', { class: 'btn', text: '▲', onclick: () => i > 0 && mv(i - 1) }),
+      h('button', { class: 'btn', text: '▼', onclick: () => i < S.cues.list.length - 1 && mv(i + 1) }),
+      h('button', { class: 'btn stop', text: 'Delete', onclick: () => cmd(`cue del ${i}`) })),
+    h('div', { class: 'bar' }, o.bar));
+  o.c = c; cueCards[i] = o;
+  return o.el;
+}
+// progress bar of the cue on air, interpolated between polls
+function tickBars() {
+  if (!S || tab !== 'show') return;
+  cueCards.forEach((o, i) => {
+    let pct = 0;
+    if (S.cues.index === i) {
+      const el = S.cues.elapsed + (S.cues.running ? (now() - stateAt) / 1000 : 0);
+      pct = Math.min(1, el / Math.max(0.01, cueSecs(S.cues.list[i])));
+    }
+    o.bar.style.width = (pct * 100).toFixed(1) + '%';
+  });
+}
+setInterval(tickBars, 100);
+
+/* ================= main render ================= */
+function render() {
+  renderTop(); renderGrid();
+  if (tab === 'live') renderPanel(); else renderCues();
+}
+
+/* ================= mock server (only with ?mock=1) =================
+   Serves a plausible state/library and applies commands locally, so the page runs from file://. */
+let M = null;
+function mockInit() {
+  const lib = {
+    blends: ['Alpha', 'Add', 'Screen', 'Multiply', 'Subtract', 'Lighten', 'Darken', 'Diff', 'Luma key', 'Chroma key'],
+    clips: ['tunnel.mov', 'city at night.mov', 'waves.mov', 'fires no.2.mov', 'lasers.mov'],
+    sources: [
+      { file: 'plazma.frag', name: 'Plasma', params: [{ label: 'Speed', min: 0, max: 3, def: 1 }, { label: 'Scale', min: 0.5, max: 8, def: 2 }, { label: 'Color', min: 0, max: 1, def: 0.3 }] },
+      { file: 'kruhy.frag', name: 'Circles', params: [{ label: 'Count', min: 1, max: 40, def: 8 }, { label: 'Thickness', min: 0, max: 1, def: 0.2 }] },
+      { file: 'mrizka.frag', name: 'Grid', params: [{ label: 'Density', min: 2, max: 64, def: 16 }] },
+      { file: 'text.frag', name: 'Text (titles)', text: 1, params: [{ label: 'Animation 0-9', min: 0, max: 9, def: 0 }, { label: 'Size', min: 0.05, max: 1, def: 0.3 }] }
+    ],
+    effects: [
+      { file: 'vignette.frag', name: 'Vignette', params: [{ label: 'Amount', min: 0, max: 2, def: 0.8 }, { label: 'Softness', min: 0, max: 1, def: 0.5 }] },
+      { file: 'mirror.frag', name: 'Mirror', params: [{ label: 'Axis', min: 0, max: 1, def: 0 }] },
+      { file: 'rgbshift.frag', name: 'RGB shift', params: [{ label: 'Shift', min: 0, max: 0.1, def: 0.01 }, { label: 'Angle', min: 0, max: 6.28, def: 0 }] },
+      { file: 'strobe.frag', name: 'Strobe', params: [{ label: 'Frequency', min: 1, max: 30, def: 8 }] }
+    ]
+  };
+  const P = () => Array(8).fill(-1), E = () => ({ name: '', on: 0, p: P() });
+  const slot = (kind, name) => ({ kind, name: name || '', p: P() });
+  const layers = [0, 1, 2, 3].map(() => ({ opacity: 1, blend: 0, side: 0, transition: 0.5, xition: 'fade', bypass: 0, active: -1, error: '', fx: [E(), E()], slots: Array.from({ length: 8 }, () => slot(0)) }));
+  layers[0].slots[0] = slot(1, 'tunnel.mov'); layers[0].slots[1] = slot(1, 'waves.mov'); layers[0].slots[2] = slot(2, 'plazma.frag');
+  layers[1].slots[0] = slot(1, 'city at night.mov'); layers[1].slots[1] = slot(2, 'kruhy.frag');
+  layers[2].slots[3] = slot(2, 'mrizka.frag'); layers[3].slots[0] = slot(1, 'fires no.2.mov');
+  layers[0].active = 2; layers[0].fx[0] = { name: 'vignette.frag', on: 1, p: P() };
+  layers[3].error = 'sample error: clip cannot be decoded';
+  M = {
+    lib, librev: 1, t0: now(),
+    st: { bpm: 120, beat: 0, master: 1, crossfade: 0.5, blackout: 0, freeze: 0, slice: 0, slicelayers: 15, accent: 1, fps: 60, selected: 0, librev: 1, output: 'HDMI 1280x720 (mock)', masterfx: [E(), E()], layers,
+      cues: { running: 0, index: -1, loop: 1, elapsed: 0, list: [{ name: 'Intro', dur: 8, unit: 'b', cols: [0, -1, -1, -2] }, { name: 'Drop', dur: 6, unit: 's', cols: [1, 0, 3, -1] }] } }
+  };
+  const goCue = i => {
+    const c = M.st.cues; c.index = i; c.elapsed = 0;
+    c.list[i].cols.forEach((v, L) => { if (v >= 0 && layers[L].slots[v].kind) layers[L].active = v; else if (v === -2) layers[L].active = -1; });
+  };
+  M.goCue = goCue;
+  setInterval(() => {
+    const s = M.st, c = s.cues, dt = 0.1;
+    if (!s.freeze) s.beat += dt * s.bpm / 60;
+    if (c.running && c.index >= 0) {
+      c.elapsed += dt;
+      const cu = c.list[c.index], d = cu.unit === 'b' ? cu.dur * 60 / s.bpm : cu.dur;
+      if (c.elapsed >= d) { if (c.index + 1 < c.list.length) goCue(c.index + 1); else if (c.loop) goCue(0); else c.running = 0; }
+    }
+  }, 100);
+}
+function mockCmd(line) {
+  const s = M.st, w = line.trim().split(' '), n = i => parseFloat(w[i]), cues = s.cues;
+  const lay = L => s.layers[L], fxo = (L, i) => L < 0 ? s.masterfx[i] : lay(L).fx[i];
+  switch (w[0]) {
+    case 'tap': case 'save': return true;
+    case 'xition': if (!lay(n(1))) return false; lay(n(1)).xition = w[2] || 'fade'; return true;
+    case 'ctl': {
+      const a = w[1], A = n(2), B = n(3), V = n(4);
+      if (a === 'accent') { s.accent = s.accent ? 0 : 1; return true; }
+      if (a === 'bpmreset') { s.bpm = 120; s.beat = 0; return true; }
+      if (a === 'trigger') { if (lay(A).slots[B].kind) lay(A).active = B; }
+      else if (a === 'column') s.layers.forEach(l => { if (l.slots[A].kind) l.active = A; });
+      else if (a === 'clear') lay(A).active = -1;
+      else if (a === 'bypass') lay(A).bypass ^= 1;
+      else if (a === 'fx') fxo(A, B).on ^= 1;
+      else if (a === 'blend') lay(A).blend = (lay(A).blend + B + M.lib.blends.length) % M.lib.blends.length;
+      else if (a === 'side') lay(A).side = lay(A).side === B ? 0 : B;
+      else if (a === 'select') s.selected = A;
+      else if (a === 'blackout' || a === 'freeze') s[a] ^= 1;
+      else if (a === 'slicelayer') s.slicelayers ^= 1 << A;
+      else if (a === 'slice') { if (V > 0) s.slice = 1 << A; else if (s.slice === 1 << A) s.slice = 0; }
+      else if (a === 'opacity') lay(A).opacity = V;
+      else if (a === 'transition') lay(A).transition = V * TR_MAX;
+      else if (a === 'master' || a === 'crossfade') s[a] = V;
+      else return false;
+      return true;
+    }
+    case 'slot': {
+      const L = n(1), c = n(2), k = { empty: 0, clip: 1, source: 2 }[w[3]];
+      if (k === undefined || !lay(L)) return false;
+      lay(L).slots[c] = { kind: k, name: k ? w.slice(4).join(' ') : '', p: Array(8).fill(-1) };
+      if (!k && lay(L).active === c) lay(L).active = -1;
+      return true;
+    }
+    case 'text': { const o = lay(n(1)) && lay(n(1)).slots[n(2)]; if (!o || !o.kind) return false; o.text = w.slice(3).join(' '); return true; }
+    case 'fx': { const f = fxo(n(1), n(2)); const nm = w.slice(3).join(' '); f.name = nm === 'none' ? '' : nm; f.on = f.name ? 1 : 0; f.p = Array(8).fill(-1); return true; }
+    case 'param': {
+      const o = w[1] === 'slot' ? lay(n(2)).slots[n(3)] : w[1] === 'fx' ? lay(n(2)).fx[n(3)] : s.masterfx[n(3)];
+      if (!o || !(n(4) >= 0 && n(4) < 8)) return false;
+      o.p[n(4)] = n(5); return true;
+    }
+    case 'cue': {
+      const sub = w[1], mk = o => ({ dur: +w[o], unit: w[o + 1], cols: w.slice(o + 2, o + 6).map(Number), name: w.slice(o + 6).join(' ') });
+      if (sub === 'add') cues.list.push(mk(2));
+      else if (sub === 'set') { if (!cues.list[n(2)]) return false; cues.list[n(2)] = mk(3); }
+      else if (sub === 'del') cues.list.splice(n(2), 1);
+      else if (sub === 'move') { const x = cues.list.splice(n(2), 1)[0]; cues.list.splice(n(3), 0, x); }
+      else if (sub === 'go') M.goCue(n(2));
+      else if (sub === 'play') { cues.running = 1; if (cues.list.length) M.goCue(0); }
+      else if (sub === 'stop') cues.running = 0;
+      else if (sub === 'next' && cues.list.length) M.goCue((cues.index + 1) % cues.list.length);
+      else if (sub === 'prev' && cues.list.length) M.goCue((cues.index - 1 + cues.list.length) % cues.list.length);
+      else if (sub === 'loop') cues.loop = n(2);
+      else return false;
+      return true;
+    }
+  }
+  return false;
+}
+async function mockApi(path, opts) {
+  if (!M) mockInit();
+  await new Promise(r => setTimeout(r, 15));
+  if (path === '/api/state') return { status: 200, text: JSON.stringify(M.st) };
+  if (path === '/api/library') return { status: 200, text: JSON.stringify(M.lib) };
+  if (path === '/api/cmd') {
+    for (const line of String(opts.body).split('\n')) if (line.trim() && !mockCmd(line)) return { status: 400, text: 'bad line: ' + line };
+    return { status: 200, text: 'ok' };
+  }
+  return { status: 404, text: 'not found' };
+}
+
+/* ================= start (after everything is defined) ================= */
+buildTop(); buildGrid(); buildTransport();
+if (!MOCK && !pin) askPin(''); else poll();
+</script>
+</body>
+</html>

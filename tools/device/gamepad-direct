@@ -1,0 +1,45 @@
+#!/bin/bash
+# Run a program with the physical gamepad, like Knulli: while it runs, handtop's input
+# daemon is paused (its restart loop stopped, the daemon ended cleanly so it lets go of
+# the gamepad); the program reads "H700 Gamepad" directly. On exit everything comes back.
+# Nested calls (ES-DE starting RetroArch) just run the command.
+if [ -n "$GAMEPAD_DIRECT" ]; then exec "$@"; fi
+export GAMEPAD_DIRECT=1
+LOG="$HOME/.local/state/session/gamepad-direct.log"
+exec 3>>"$LOG"; echo "$(date) start $*" >&3
+
+inner=$(pgrep -f '^/bin/sh /usr/local/bin/rg35xxh-inputd$' | head -1)
+loop=""; [ -n "$inner" ] && loop=$(ps -o ppid= -p "$inner" | tr -d ' ')
+volpid=""
+resume() {
+    [ -n "$volpid" ] && kill "$volpid" 2>/dev/null
+    [ -n "$loop" ] && kill -CONT "$loop" 2>/dev/null   # the loop restarts the daemon in 2 s
+    echo "$(date) input daemon resumed" >&3
+}
+trap 'resume; exit 0' TERM INT HUP
+
+if [ -n "$loop" ]; then
+    kill -STOP "$loop"                      # no restart while the program runs
+    # Safety net: if this script dies any way at all (killed, crash), a detached watcher
+    # lets the loop go on, so the handheld never stays without its controls.
+    setsid sh -c 'while kill -0 "$1" 2>/dev/null; do sleep 2; done; kill -CONT "$2"; pkill -f /usr/local/bin/gamepad-volume' _ $$ "$loop"         </dev/null >/dev/null 2>&1 &
+    kill -TERM "$inner"                     # clean exit: stops rumble, releases the gamepad
+    for i in $(seq 60); do pgrep -f '^python3 -m rg35xxh_inputd' >/dev/null || break; sleep 0.1; done
+    pkill -KILL -f '^python3 -m rg35xxh_inputd' 2>/dev/null
+    echo "$(date) input daemon paused (loop $loop)" >&3
+fi
+
+# Volume buttons keep working (the daemon handled them).
+gamepad-volume &
+volpid=$!
+
+# Codec levels: hwinit sets them at boot, but they fall back to the codec defaults
+# (~-21 dB, speaker inaudible) after some resume/restart. Re-apply on every start.
+amixer -c0 -q sset DAC 100% on 2>/dev/null
+amixer -c0 -q sset "Line Out" 100% on 2>/dev/null
+amixer -c0 -q sset Speaker on 2>/dev/null
+
+"$@"
+rc=$?
+resume
+exit $rc

@@ -1,0 +1,12 @@
+[Unit]
+Description=mDNS name turvj.local for the handheld (TurVJ web interface)
+After=avahi-daemon.service
+Requires=avahi-daemon.service
+
+[Service]
+ExecStart=/usr/local/bin/turvj-mdns
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

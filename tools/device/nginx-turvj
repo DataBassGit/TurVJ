@@ -1,0 +1,8 @@
+# http://turvj.local/ -> the TurVJ web interface on port 8090 (docs/WEB.md).
+# Installed by tools/device/install-name.sh as /etc/nginx/sites-available/turvj.
+server {
+	listen 80;
+	listen [::]:80;
+	server_name turvj.local;
+	return 302 http://$host:8090$request_uri;
+}
