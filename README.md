@@ -282,4 +282,5 @@ later version. See [LICENSE](LICENSE). It comes with no warranty.
 Copyright (C) 2026 Jan Turek.
 
 The SD card image contains Handtop (MIT), Debian and the ROCKNIX kernel, each
-under its own license; see [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md).
+under its own license; see [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md). The text of
+Handtop's license is in [licenses/Handtop-MIT.txt](licenses/Handtop-MIT.txt).

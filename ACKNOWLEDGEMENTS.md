@@ -7,6 +7,8 @@ TurVJ stands on other people's work.
   published with TurVJ is Handtop with TurVJ added; all credit for the system
   goes there. The camera driver script follows Handtop's recipe for building
   extra kernel modules.
+  Handtop's license, with its copyright notice, is in
+  [licenses/Handtop-MIT.txt](licenses/Handtop-MIT.txt).
 - **[ROCKNIX](https://github.com/ROCKNIX/distribution)**: the kernel, U-Boot,
   firmware and the RG35XX Plus device trees.
 - **[HAP](https://hap.video/)** by Vidvox and Tom Butterworth: the codec and
