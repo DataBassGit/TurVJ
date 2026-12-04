@@ -5,7 +5,9 @@ console. The show goes out over HDMI, the interface stays on the handheld's own
 640x480 screen, and you play it with the built-in buttons, a MIDI controller or
 a web page on your phone. It runs on battery.
 
-![TurVJ on the RG35XX Plus](docs/img/turvj.jpg)
+**Video:** <https://youtu.be/5UAKV1isMfY>
+
+[![TurVJ on the RG35XX Plus: watch the video](docs/img/turvj.jpg)](https://youtu.be/5UAKV1isMfY)
 
 ## What it does
 
