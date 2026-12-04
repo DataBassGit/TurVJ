@@ -85,6 +85,7 @@ play are human; the typing is not. Measurements, decisions and dead ends are in
 | [docs/CAMERA.md](docs/CAMERA.md) | USB camera as a live input |
 | [docs/SHADERS.md](docs/SHADERS.md) | writing your own generators and effects |
 | [docs/DESIGN.md](docs/DESIGN.md) | how it works inside, and why |
+| [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | known faults and limits of this version |
 | [tools/convert/README.md](tools/convert/README.md) | converting your videos to HAP on Windows |
 
 The rest of this page is the reference manual.
