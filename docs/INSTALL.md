@@ -121,6 +121,11 @@ The 36 loops that come with the image are cut from films in the public domain
 (NASA, the Prelinger Archives, US government films). Each one is listed with
 its source in `CREDITS.md` inside the demo pack.
 
+If you installed from source (B), get `turvj-demo-clips-<version>.zip` from the
+[Releases](../../../releases) page and unpack it into `~/TurVJ`: the loops go to
+`~/TurVJ/clips` and the show to `~/TurVJ/shows/demo.turvj` (open it with
+Menu + A).
+
 ## Updating TurVJ
 
 ```
