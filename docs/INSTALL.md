@@ -6,7 +6,7 @@ Handtop card you already use.
 ## What you need
 
 - Anbernic **RG35XX Plus** (the H has the same chip and should work, but is untested)
-- a microSD card, 16 GB or larger, for the left slot (TF1)
+- a microSD card, 8 GB or larger, for the left slot (TF1)
 - a mini-HDMI cable and a screen or projector
 - optional: a **powered** USB hub (one with its own power supply) for a webcam
   or a MIDI controller such as the Akai APC mini; the handheld's port does not
@@ -15,7 +15,7 @@ Handtop card you already use.
 
 ## A: the SD card image
 
-1. Download `turvj-<version>.img.xz` and its `.sha256` from the
+1. Download `turvj-<version>-rg35xx-plus.img.xz` and its `.sha256` from the
    [Releases](../../../releases) page.
 2. Flash the `.img.xz` with [balenaEtcher](https://etcher.balena.io/) or Rufus
    (no need to unpack it). If Windows offers to format the card afterwards,
@@ -34,9 +34,19 @@ Plus device trees from ROCKNIX, plus:
 - a device tree change that gives the HDMI port 5 V on battery, so a monitor
   is recognised without the charger
 
-Everything else is Handtop as its author ships it: user `rg`, password
-`rg35xxh`, SSH off until you enable it in Apps. Handtop's own documentation
-applies: <https://github.com/junsulee119/handtop>.
+A few things differ from Handtop as its author ships it:
+
+- icons on the desktop (Browser, Files, Terminal, TurVJ)
+- the remote-gaming extras (Tailscale, Moonlight) are removed
+- the Start button and a tap of F are left to the running app instead of
+  switching Handtop's input mode (`rg35xxh-input.conf` on the boot drive)
+- Wi-Fi power saving is on while idle; the TurVJ launcher turns it off while
+  TurVJ runs
+- the build tools TurVJ needs are installed, and its source is in `~/turvj`
+
+The rest is unchanged: user `rg`, password `rg35xxh`, SSH off until you
+enable it in Apps (change the password if you do). Handtop's own
+documentation applies: <https://github.com/junsulee119/handtop>.
 
 Do not update Handtop from Apps → Update without reading the release notes
 first: a release that replaces the boot partition removes the Plus device

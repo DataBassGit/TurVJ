@@ -5,8 +5,6 @@ console. The show goes out over HDMI, the interface stays on the handheld's own
 640x480 screen, and you play it with the built-in buttons, a MIDI controller or
 a web page on your phone. It runs on battery.
 
-**Video:** VIDEO_LINK
-
 ![TurVJ on the RG35XX Plus](docs/img/turvj.jpg)
 
 ## What it does
@@ -40,7 +38,7 @@ is the earlier Czech version; the app in this repository is in English.
 
 ## Get it running
 
-You need an Anbernic RG35XX Plus, a microSD card (16 GB or larger) and a
+You need an Anbernic RG35XX Plus, a microSD card (8 GB or larger) and a
 mini-HDMI cable.
 
 **The quick way:** flash the ready-made SD card image from the
