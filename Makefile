@@ -69,6 +69,7 @@ install: build/turvj
 	sudo install -d /opt/turvj
 	sudo install -m755 build/turvj /opt/turvj/turvj
 	sudo install -m755 tools/device/turvj /usr/local/bin/turvj
+	sudo install -m440 tools/device/turvj-wifi.sudoers /etc/sudoers.d/turvj-wifi
 	[ -e /usr/local/bin/gamepad-direct ] || sudo install -m755 tools/device/gamepad-direct /usr/local/bin/gamepad-direct
 	[ -e /usr/local/bin/gamepad-volume ] || sudo install -m755 tools/device/gamepad-volume /usr/local/bin/gamepad-volume
 	sudo install -d /opt/turvj/shaders/sources /opt/turvj/shaders/effects

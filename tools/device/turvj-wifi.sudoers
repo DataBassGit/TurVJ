@@ -1,0 +1,3 @@
+# Lets the TurVJ launcher switch Wi-Fi power saving off while it runs (the web
+# remote stalls with it on) and back on afterwards, without asking for a password.
+rg ALL=(root) NOPASSWD: /usr/sbin/iw dev wlan0 set power_save off, /usr/sbin/iw dev wlan0 set power_save on
