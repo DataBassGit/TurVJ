@@ -1,10 +1,10 @@
 /* osc.h - Open Sound Control in, over UDP.
  *
- * TurVJ listens on one UDP port (9000 by default) for OSC messages and
- * carries them out through the same control vocabulary as the panel and MIDI
- * (core/control.h). Every control has an address made for it when it is
- * declared (core/osc_map.h): /layer/0/opacity, /master/crossfade, /blackout,
- * ... - the full table is in docs/OSC.md.
+ * TurVJ listens on one UDP port (enabled with --osc PORT, off by default) for
+ * OSC messages and carries them out through the same control vocabulary as the
+ * panel and MIDI (core/control.h). Every control has an address made for it
+ * when it is declared (core/osc_map.h): /layer/0/opacity, /master/crossfade,
+ * /blackout, ... - the full table is in docs/OSC.md.
  *
  * Messages arrive as binary OSC packets (plain messages and bundles), from
  * anything on the network: a laptop running TouchDesigner or Max/MSP, a

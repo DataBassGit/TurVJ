@@ -38,9 +38,11 @@
  *   /accent                shaders follow the beat or ignore it (toggle)
  *   /bpmreset              tempo back to 120 BPM (button)
  *
- * A message with no numbers presses a button; toggles take any number above
- * 0 as "on" and apply their flip once per message. Continuous controls clamp
- * to 0..1. Addresses are matched exactly, case sensitively.
+ * A message with no numbers presses a button (or flips a toggle once). With a
+ * number, a toggle is absolute (0 = off, >0 = on) and does nothing if it is
+ * already in that state. The beat slicer (/slice/N) is held: 1 (or no number)
+ * starts it, 0 releases it. Continuous controls clamp to 0..1. Addresses are
+ * matched exactly, case sensitively.
  *
  * Pure C, no I/O: unit-tested (tests/test_osc_map.c). The UDP side is
  * app/osc.c.
@@ -56,12 +58,20 @@
 
 #define TV_OSC_MAX_ADDRESSES 512 /* the whole vocabulary is about 240 */
 #define TV_OSC_ADDR_LEN 64
-#define TV_OSC_MAX_ARGS 8   /* numbers kept from one message */
-#define TV_OSC_MAX_MSGS 16  /* messages kept from one packet (bundles) */
+#define TV_OSC_MAX_ARGS 8  /* numbers kept from one message */
+#define TV_OSC_MAX_MSGS 16 /* messages kept from one packet (bundles) */
+
+typedef enum {
+    TV_OSC_VAL_BOOL = 0,  /* button, toggle, or held key */
+    TV_OSC_VAL_FLOAT = 1, /* continuous fader, 0.0 - 1.0 */
+    TV_OSC_VAL_INT = 2    /* discrete option index, int_min - int_max */
+} tv_osc_val_type;
 
 typedef struct {
     char addr[TV_OSC_ADDR_LEN];
     tv_ctl ctl;
+    tv_osc_val_type val_type;
+    int int_min, int_max; /* range when val_type == TV_OSC_VAL_INT */
 } tv_osc_entry;
 
 typedef struct {
@@ -94,24 +104,43 @@ void tv_osc_declare_all(tv_osc_map *m);
  * indices are outside what the kind addresses (a slice step with no note). */
 size_t tv_osc_address_gen(char *out, size_t cap, tv_ctl_kind kind, int a, int b);
 
+/* The OSC variable type of a control, defined by its control surface:
+ * faders are Float (0.0 - 1.0), buttons/toggles/held keys are Bool, and
+ * discrete option lists are Int. */
+tv_osc_val_type tv_osc_val_type_of(tv_ctl_kind kind);
+
+/* Human-readable type label: "Bool", "Float 0.0 - 1.0", or "Int MIN - MAX".
+ * Returns the length written, or 0 if cap is too small. */
+size_t tv_osc_type_label(char *out, size_t cap, tv_osc_val_type type, int min, int max);
+
+/* Formats a control's OSC address and variable type for the UI, e.g.
+ * "/layer/0/opacity (Float 0.0 - 1.0)" or "/layer/0/slot/0 (Bool)".
+ * Returns the length written, or 0 if unknown or cap is too small. */
+size_t tv_osc_describe(char *out, size_t cap, tv_ctl ctl);
+
 /* The declared address of a control, or NULL if it was never declared. */
 const char *tv_osc_address_of(const tv_osc_map *m, const tv_ctl *ctl);
 
 /* Index of the entry with exactly this address, or -1. */
 int tv_osc_lookup(const tv_osc_map *m, const char *addr);
 
-/* Decodes one OSC packet into up to `max` messages. A plain message decodes
- * to one; a bundle is unwrapped (nested bundles too, to a depth of 4) and its
- * messages come out in order. Numbers are kept as floats: int32, float32 and
- * float64 arguments become values, true/false become 1/0, strings and blobs
- * are skipped. Returns the number of messages decoded, or 0 if the packet is
- * damaged or holds no message. */
+/* Decodes one OSC packet into up to `max` messages. A packet is what OSC over
+ * UDP puts on the wire: it starts with the address (or "#bundle"), strings are
+ * NUL-terminated and padded to 4 bytes, and there is no size prefix. A plain
+ * message decodes to one; a bundle is unwrapped (nested bundles too, to a
+ * depth of 4) and its messages come out in order. Numbers are kept as floats:
+ * int32, float32 and float64 arguments become values, true/false become 1/0,
+ * strings and blobs are skipped. Returns the number of messages decoded, or 0
+ * if the packet is damaged (a missing NUL, a bad type tag, cut arguments) or
+ * holds no message. */
 int tv_osc_decode(const unsigned char *buf, int len, tv_osc_msg *out, int max);
 
 /* Applies one decoded message: looks its address up and carries it out with
- * tv_control_apply(). A message without numbers presses a button (value 1);
- * for a continuous control it changes nothing. Returns 1 if anything was
- * applied, 0 if the address is unknown or the action did nothing. */
+ * tv_control_apply(). A message without numbers presses a button (value 1) or
+ * flips a toggle once; for a continuous control it changes nothing. With a
+ * number, a toggle is absolute (0 = off, >0 = on) and does nothing if it is
+ * already there. Numbers clamp to 0..1; NaN is ignored. Returns 1 if anything
+ * was applied, 0 if the address is unknown or the action did nothing. */
 int tv_osc_map_apply(tv_osc_map *m, const tv_osc_msg *msg, tv_control *c, double now);
 
 /* Text form for tests and hand driving: one command per line,

@@ -30,8 +30,7 @@
  *   --novsync        do not wait for the display (benchmarking)
  *   --no-web         do not start the web interface (port 8090, docs/WEB.md)
  *   --osc PORT       listen for Open Sound Control on this UDP port
- *                    (default 9000, docs/OSC.md)
- *   --no-osc         do not listen for OSC
+ *                    (docs/OSC.md); off unless given
  *   --ui-every N     with a show output, redraw the panel only every N-th frame
  *                    (default 3 = 20 Hz at 60 fps; the show gets every frame)
  */
@@ -271,7 +270,7 @@ int main(int argc, char **argv)
     static tv_app a; /* large: keep it off the stack */
     const char *press = NULL;
     int windowed = 0, max_frames = 0, rw = 960, rh = 540, profile = 0, novsync = 0, ui_every = 3, no_web = 0;
-    int no_osc = 0, osc_port = 9000;
+    int osc_port = 0; /* 0 = not asked for: OSC stays off */
     int triggers[MAX_TRIGGERS][2], n_triggers = 0;
     const char *dump = NULL, *comp_file = NULL, *shader_dir = NULL;
     const char *home = getenv("HOME");
@@ -319,8 +318,6 @@ int main(int argc, char **argv)
             }
         } else if (!strcmp(argv[i], "--no-web")) {
             no_web = 1;
-        } else if (!strcmp(argv[i], "--no-osc")) {
-            no_osc = 1;
         } else if (!strcmp(argv[i], "--osc") && i + 1 < argc) {
             osc_port = atoi(argv[++i]);
             if (osc_port < 1 || osc_port > 65535) {
@@ -453,7 +450,7 @@ int main(int argc, char **argv)
     snprintf(midi_map, sizeof midi_map, "%s/TurVJ/midi.map", home);
     a.midi = tv_midi_open(midi_map);
 
-    if (!no_osc) {
+    if (osc_port > 0) {
         a.osc = tv_osc_open(osc_port);
     }
 

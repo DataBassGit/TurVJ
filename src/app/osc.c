@@ -69,21 +69,23 @@ void tv_osc_poll(tv_osc *o, tv_app *app, double now)
     if (!o) {
         return;
     }
-    int applied_any = 0;
     for (int i = 0; i < MAX_PACKETS_PER_FRAME; i++) {
         unsigned char buf[PACKET_CAP];
         ssize_t n = recvfrom(o->fd, buf, sizeof buf, 0, NULL, NULL);
-        if (n <= 0) {
-            break; /* nothing waiting, or the datagram was cut */
+        if (n < 0) {
+            break; /* nothing waiting */
+        }
+        if (n == 0) {
+            continue; /* an empty datagram: skip it, do not end the poll */
         }
         tv_osc_msg msgs[TV_OSC_MAX_MSGS];
         int k = tv_osc_decode(buf, (int)n, msgs, TV_OSC_MAX_MSGS);
         for (int j = 0; j < k; j++) {
-            applied_any |= tv_osc_map_apply(&o->map, &msgs[j], &app->ctl, now);
+            if (tv_osc_map_apply(&o->map, &msgs[j], &app->ctl, now)) {
+                /* After every message, not once per batch: two freeze toggles
+                 * in one poll must each keep engine time consistent. */
+                tv_app_after_control(app, now);
+            }
         }
-    }
-    if (applied_any) {
-        /* freeze keeps engine time consistent when it was toggled */
-        tv_app_after_control(app, now);
     }
 }

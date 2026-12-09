@@ -2,4 +2,3 @@ build/
 *.ppm
 *.o
 *.d
-ssh/

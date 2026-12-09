@@ -2,6 +2,7 @@
 #include "ui.h"
 
 #include "../core/nav.h"
+#include "../core/osc_map.h"
 #include "../gfx/draw.h"
 #include "../video/camera.h"
 #include "../video/thumb.h"
@@ -730,11 +731,37 @@ static void midi_learn(tv_ui *ui, double now)
         c.kind = TV_CTL_TRANSITION;
         c.a = layer;
     }
+    if (c.kind == TV_CTL_NONE) {
+        if (!a->midi) {
+            tv_app_notify(a, now, "MIDI not available");
+        }
+        return;
+    }
+    /* OSC addresses use the real column index, not the screen-relative MIDI offset. */
+    tv_ctl osc_c = c;
+    if (osc_c.kind == TV_CTL_TRIGGER_COLUMN) {
+        osc_c.a = col;
+    } else if (osc_c.kind == TV_CTL_TRIGGER) {
+        osc_c.b = col;
+    }
+    char osc_desc[TV_OSC_ADDR_LEN + 32];
+    int has_osc = tv_osc_describe(osc_desc, sizeof osc_desc, osc_c) > 0;
+    char msg[160];
     if (!a->midi) {
-        tv_app_notify(a, now, "MIDI not available");
-    } else if (c.kind != TV_CTL_NONE) {
+        if (has_osc) {
+            snprintf(msg, sizeof msg, "OSC %s", osc_desc);
+            tv_app_notify(a, now, msg);
+        } else {
+            tv_app_notify(a, now, "MIDI not available");
+        }
+    } else {
         tv_midi_learn(a->midi, c);
-        tv_app_notify(a, now, "MIDI learn: move a control or hit a pad");
+        if (has_osc) {
+            snprintf(msg, sizeof msg, "MIDI learn | %s", osc_desc);
+            tv_app_notify(a, now, msg);
+        } else {
+            tv_app_notify(a, now, "MIDI learn: move a control or hit a pad");
+        }
     }
 }
 

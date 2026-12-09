@@ -89,15 +89,54 @@ size_t tv_osc_address_gen(char *out, size_t cap, tv_ctl_kind kind, int a, int b)
     }
 }
 
+tv_osc_val_type tv_osc_val_type_of(tv_ctl_kind kind)
+{
+    return tv_ctl_is_continuous(kind) ? TV_OSC_VAL_FLOAT : TV_OSC_VAL_BOOL;
+}
+
+size_t tv_osc_type_label(char *out, size_t cap, tv_osc_val_type type, int min, int max)
+{
+    if (!out || cap == 0) {
+        return 0;
+    }
+    switch (type) {
+    case TV_OSC_VAL_FLOAT:
+        return gen(out, cap, "Float 0.0 - 1.0");
+    case TV_OSC_VAL_INT:
+        return gen(out, cap, "Int %d - %d", min, max);
+    case TV_OSC_VAL_BOOL:
+    default:
+        return gen(out, cap, "Bool");
+    }
+}
+
+size_t tv_osc_describe(char *out, size_t cap, tv_ctl ctl)
+{
+    char addr[TV_OSC_ADDR_LEN];
+    char label[32];
+    if (!out || cap == 0 || !tv_osc_address_gen(addr, sizeof addr, ctl.kind, ctl.a, ctl.b)) {
+        return 0;
+    }
+    tv_osc_val_type type = tv_osc_val_type_of(ctl.kind);
+    if (!tv_osc_type_label(label, sizeof label, type, 0, 0)) {
+        return 0;
+    }
+    return gen(out, cap, "%s (%s)", addr, label);
+}
+
 int tv_osc_declare(tv_osc_map *m, tv_ctl ctl)
 {
     char addr[TV_OSC_ADDR_LEN];
     if (!tv_osc_address_gen(addr, sizeof addr, ctl.kind, ctl.a, ctl.b)) {
         return -1;
     }
+    tv_osc_val_type type = tv_osc_val_type_of(ctl.kind);
     for (int i = 0; i < m->count; i++) {
         if (strcmp(m->items[i].addr, addr) == 0) {
             m->items[i].ctl = ctl; /* declared again: the address is the same */
+            m->items[i].val_type = type;
+            m->items[i].int_min = 0;
+            m->items[i].int_max = 0;
             return i;
         }
     }
@@ -107,6 +146,9 @@ int tv_osc_declare(tv_osc_map *m, tv_ctl ctl)
     tv_osc_entry *e = &m->items[m->count++];
     snprintf(e->addr, sizeof e->addr, "%s", addr);
     e->ctl = ctl;
+    e->val_type = type;
+    e->int_min = 0;
+    e->int_max = 0;
     return m->count - 1;
 }
 
@@ -214,26 +256,28 @@ static double be_double(const unsigned char *p)
     return d;
 }
 
-/* Reads one OSC string at p: int32 length, that many bytes, a null and pad to
- * a multiple of 4. On success returns the pointer past it and, if text is not
- * NULL, copies the string NUL-terminated (truncated to cap-1). */
+/* Reads one OSC string at p: bytes up to a NUL, padded to a multiple of 4.
+ * This is the format OSC over UDP actually uses - there is no length prefix.
+ * On success returns the pointer past it and, if text is not NULL, copies the
+ * string NUL-terminated (truncated to cap-1). */
 static const unsigned char *read_str(const unsigned char *p, const unsigned char *end, char *text, size_t cap, int *ok)
 {
     *ok = 0;
-    if ((size_t)(end - p) < 4) {
+    if (p >= end) {
         return NULL;
     }
-    int n = be32(p);
-    if (n < 0 || (size_t)n + 1 > (size_t)(end - p - 4)) {
-        return NULL;
+    const unsigned char *nul = memchr(p, 0, (size_t)(end - p));
+    if (!nul) {
+        return NULL; /* the string is not NUL-terminated inside the packet */
     }
-    size_t adv = 4 + (size_t)((n + 4) & ~3);
+    size_t n = (size_t)(nul - p);
+    size_t adv = (n + 1 + 3) & ~(size_t)3; /* the bytes plus their NUL, padded to 4 */
     if ((size_t)(end - p) < adv) {
         return NULL;
     }
     if (text && cap > 0) {
-        size_t k = (size_t)n < cap - 1 ? (size_t)n : cap - 1;
-        memcpy(text, p + 4, k);
+        size_t k = n < cap - 1 ? n : cap - 1;
+        memcpy(text, p, k);
         text[k] = 0;
     }
     *ok = 1;
@@ -241,69 +285,71 @@ static const unsigned char *read_str(const unsigned char *p, const unsigned char
 }
 
 /* Decodes one packet: a plain message, or a bundle whose messages are
- * unwrapped in order (nested bundles too, to a depth of 4). */
+ * unwrapped in order (nested bundles too, to a depth of 4). A packet is what
+ * OSC over UDP puts on the wire: it starts with the address (or "#bundle"),
+ * strings are NUL-terminated and padded to 4 bytes, and there is no size
+ * prefix anywhere. Returns how many messages were written to out, or 0 if the
+ * packet is damaged or holds no message. */
 static int decode_packet(const unsigned char *p, const unsigned char *end, tv_osc_msg *out, int max, int depth)
 {
-    if (!p || end - p < 4 || max <= 0) {
+    if (!p || p >= end || max <= 0) {
         return 0;
     }
-    int n = be32(p);
-    if (n < 0 || (size_t)n > (size_t)(end - p - 4)) {
-        return 0;
-    }
-    const unsigned char *body = p + 4;
-    const unsigned char *bend = body + n;
-    if (n >= 16 && memcmp(body, "#bundle", 7) == 0 && body[7] == 0) {
+    const unsigned char *body = p;
+    const unsigned char *bend = end;
+    if (end - body >= 8 && memcmp(body, "#bundle", 7) == 0 && body[7] == 0) {
         if (depth >= 4 || bend - body < 16) {
             return 0; /* the 8-byte time tag is missing */
         }
         const unsigned char *q = body + 16; /* past "#bundle\0" and the time tag */
         int got = 0;
         while (bend - q >= 4 && got < max) {
-            int k = be32(q);
-            if (k < 0 || (size_t)k > (size_t)(bend - q - 4)) {
-                break;
+            int k = be32(q); /* byte length of this element's contents (OSC 1.0) */
+            if (k <= 0 || (size_t)k > (size_t)(bend - q - 4)) {
+                break; /* damaged: stop where the packet stops making sense */
             }
-            got += decode_packet(q, q + 4 + k, out + got, max - got, depth + 1);
-            q += 4 + k;
+            int r = decode_packet(q + 4, q + 4 + (size_t)k, out + got, max - got, depth + 1);
+            if (r > 0) {
+                got += r;
+            }
+            q += 4 + (size_t)k;
         }
         return got;
     }
-    char addr[TV_OSC_ADDR_LEN];
-    int ok = 0;
-    const unsigned char *q = read_str(body, bend, addr, sizeof addr, &ok);
-    if (!ok || !addr[0]) {
-        return 0;
-    }
     tv_osc_msg *m = &out[0];
-    snprintf(m->addr, sizeof m->addr, "%s", addr);
     m->nvals = 0;
+    int ok = 0;
+    const unsigned char *q = read_str(body, bend, m->addr, sizeof m->addr, &ok);
+    if (!ok || m->addr[0] != '/') {
+        return 0; /* no OSC address, or not NUL-terminated */
+    }
     /* The type tag string is optional: a message with no arguments (a button
-     * press sent as just an address) has none. */
+     * press sent as just an address) has none. A tag that is there but
+     * damaged makes the whole message damaged. */
     char tags[TV_OSC_MAX_ARGS + 2];
-    if (bend - q >= 4) {
+    if (q < bend) {
         int ok2 = 0;
         const unsigned char *q2 = read_str(q, bend, tags, sizeof tags, &ok2);
         if (!ok2 || tags[0] != ',') {
-            return 1; /* damaged or not a type tag: keep what we have */
+            return 0;
         }
         q = q2;
         for (char *t = tags + 1; *t && m->nvals < TV_OSC_MAX_ARGS; t++) {
             if (*t == 'i') {
                 if (bend - q < 4) {
-                    break;
+                    return 0; /* the argument is cut */
                 }
                 m->vals[m->nvals++] = (float)be32(q);
                 q += 4;
             } else if (*t == 'f') {
                 if (bend - q < 4) {
-                    break;
+                    return 0; /* the argument is cut */
                 }
                 m->vals[m->nvals++] = be_float(q);
                 q += 4;
             } else if (*t == 'd') {
                 if (bend - q < 8) {
-                    break;
+                    return 0; /* the argument is cut */
                 }
                 m->vals[m->nvals++] = (float)be_double(q);
                 q += 8;
@@ -313,21 +359,25 @@ static int decode_packet(const unsigned char *p, const unsigned char *end, tv_os
                 int ok3 = 0;
                 q = read_str(q, bend, NULL, 0, &ok3);
                 if (!ok3) {
-                    break;
+                    return 0; /* the string is cut */
                 }
             } else if (*t == 'b') {
                 if (bend - q < 4) {
-                    break;
+                    return 0; /* the blob size is cut */
                 }
                 int k = be32(q);
-                if (k < 0 || (size_t)k > (size_t)(bend - q - 4)) {
-                    break;
+                if (k < 0) {
+                    return 0; /* negative blob size */
                 }
-                q += 4 + (size_t)k;
+                size_t padded = ((size_t)k + 3) & ~(size_t)3; /* blob bytes, padded to 4 */
+                if (padded > (size_t)(bend - q - 4)) {
+                    return 0; /* the blob is cut */
+                }
+                q += 4 + padded;
             } else if (*t == 'N' || *t == 'I') {
                 /* nothing / undefined: no value */
             } else {
-                break; /* an unknown type tag ends the arguments */
+                return 0; /* an unknown type tag: the message is damaged */
             }
         }
     }
@@ -339,7 +389,44 @@ int tv_osc_decode(const unsigned char *buf, int len, tv_osc_msg *out, int max)
     if (!buf || len <= 0 || !out || max <= 0) {
         return 0;
     }
-    return decode_packet((const unsigned char *)buf, (const unsigned char *)buf + len, out, max, 0);
+    int k = decode_packet((const unsigned char *)buf, (const unsigned char *)buf + len, out, max, 0);
+    return k > 0 ? k : 0;
+}
+
+/* The current state of a toggle control: 1 on, 0 off, -1 if it cannot be
+ * read. Used to make an absolute 0/1 message a no-op when the toggle is
+ * already in that state, so sending 1 twice does not flip it back. */
+static int tv_osc_toggle_state(const tv_control *c, const tv_ctl *ctl)
+{
+    const tv_deck *d = c->deck;
+    if (!d) {
+        return -1;
+    }
+    switch (ctl->kind) {
+    case TV_CTL_BYPASS:
+        return ctl->a >= 0 && ctl->a < TV_LAYERS ? d->layers[ctl->a].bypass : -1;
+    case TV_CTL_FX_TOGGLE: {
+        const tv_fx *f = NULL;
+        if (ctl->a == -1 && ctl->b >= 0 && ctl->b < TV_MASTER_FX) {
+            f = &d->master_fx[ctl->b];
+        } else if (ctl->a >= 0 && ctl->a < TV_LAYERS && ctl->b >= 0 && ctl->b < TV_LAYER_FX) {
+            f = &d->layers[ctl->a].fx[ctl->b];
+        }
+        return f ? f->enabled : -1;
+    }
+    case TV_CTL_SIDE:
+        return ctl->a >= 0 && ctl->a < TV_LAYERS ? d->layers[ctl->a].side == (tv_xfade_side)ctl->b : -1;
+    case TV_CTL_SLICE_LAYER:
+        return ctl->a >= 0 && ctl->a < TV_LAYERS ? (d->slice_layers >> ctl->a) & 1 : -1;
+    case TV_CTL_BLACKOUT:
+        return d->blackout;
+    case TV_CTL_FREEZE:
+        return d->freeze;
+    case TV_CTL_ACCENT:
+        return !c->accents_off;
+    default:
+        return -1;
+    }
 }
 
 int tv_osc_map_apply(tv_osc_map *m, const tv_osc_msg *msg, tv_control *c, double now)
@@ -351,18 +438,50 @@ int tv_osc_map_apply(tv_osc_map *m, const tv_osc_msg *msg, tv_control *c, double
     if (i < 0) {
         return 0;
     }
+    const tv_osc_entry *e = &m->items[i];
     float v = 1.0f;
     if (msg->nvals > 0) {
         v = msg->vals[0];
-        if (!(v >= 0.0f)) {
+        if (!(v == v)) {
             return 0; /* NaN */
         }
-    } else if (!tv_ctl_is_continuous(m->items[i].ctl.kind)) {
-        v = 1.0f; /* a message with no numbers presses the button */
+        if (e->val_type == TV_OSC_VAL_BOOL) {
+            v = v > 0.0f ? 1.0f : 0.0f;
+        } else if (e->val_type == TV_OSC_VAL_INT) {
+            if (v < (float)e->int_min) {
+                v = (float)e->int_min;
+            } else if (v > (float)e->int_max) {
+                v = (float)e->int_max;
+            }
+        } else {
+            if (v < 0.0f) {
+                v = 0.0f; /* Float 0.0 - 1.0 clamps to 0..1 */
+            } else if (v > 1.0f) {
+                v = 1.0f;
+            }
+        }
+    } else if (e->val_type == TV_OSC_VAL_BOOL) {
+        v = 1.0f; /* a message with no value presses/flips a Bool control */
     } else {
-        return 0; /* a continuous control needs its number */
+        return 0; /* a Float or Int control needs a value */
     }
-    return tv_control_apply(c, &m->items[i].ctl, v, now);
+    tv_ctl_kind kind = e->ctl.kind;
+    if (msg->nvals > 0 && e->val_type == TV_OSC_VAL_BOOL &&
+        (kind == TV_CTL_BYPASS || kind == TV_CTL_FX_TOGGLE || kind == TV_CTL_SIDE || kind == TV_CTL_SLICE_LAYER ||
+         kind == TV_CTL_BLACKOUT || kind == TV_CTL_FREEZE || kind == TV_CTL_ACCENT)) {
+        /* With a Bool value, a toggle is absolute (false/0 = off, true/1 = on)
+         * and does nothing if already in that state; with no value it falls
+         * through and flips once. */
+        int want = v > 0.0f;
+        int have = tv_osc_toggle_state(c, &e->ctl);
+        if (have < 0 || have == want) {
+            return 0; /* unknown state, or already in that state */
+        }
+        /* the state has to change and a toggle flips on a press, so send
+         * a press: tv_control_apply ignores the number for these kinds */
+        return tv_control_apply(c, &e->ctl, 1.0f, now);
+    }
+    return tv_control_apply(c, &e->ctl, v, now);
 }
 
 int tv_osc_map_apply_text(tv_osc_map *m, const char *text, tv_control *c, double now)

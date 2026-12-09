@@ -33,61 +33,48 @@ static void put_f(unsigned char *p, float f)
     p[3] = (unsigned char)u;
 }
 
-/* Appends one OSC string (int32 length + bytes + null, padded to 4). */
+/* Appends one OSC string: the bytes, a NUL, padded to a multiple of 4. This
+ * is the format OSC over UDP uses - there is no length prefix. */
 static unsigned char *put_str(unsigned char *p, const char *s)
 {
     size_t n = strlen(s);
-    put32(p, (uint32_t)n);
-    memcpy(p + 4, s, n);
-    size_t adv = 4 + ((n + 4) & ~3u);
-    memset(p + 4 + n, 0, adv - 4 - n);
+    memcpy(p, s, n);
+    p[n] = 0;
+    size_t adv = (n + 1 + 3) & ~(size_t)3;
+    memset(p + n + 1, 0, adv - n - 1);
     return p + adv;
 }
 
-/* A plain message: address, type tags, then the raw argument bytes. Writes
- * [int32 payload_len][payload] into buf and returns the total size (4 +
- * payload_len). If payload_out is not NULL it receives payload_len. */
+/* A plain message as it goes on the wire: address, type tags, then the raw
+ * argument bytes. No size prefix anywhere. Returns the packet length. */
 static int msg_packet(unsigned char *buf, const char *addr, const char *tags, const unsigned char *args,
-                      size_t args_len, size_t *payload_out)
+                      size_t args_len)
 {
-    unsigned char tmp[256];
-    unsigned char *q = put_str(tmp, addr);
+    unsigned char *q = put_str(buf, addr);
     if (tags && *tags) {
         q = put_str(q, tags);
     }
-    memcpy(q, args, args_len); /* the argument bytes follow the type tag */
-    size_t body = (size_t)(q - tmp) + args_len;
-    put32(buf, (uint32_t)body);
-    memcpy(buf + 4, tmp, body);
-    if (payload_out) {
-        *payload_out = body;
+    if (args_len > 0) {
+        memcpy(q, args, args_len); /* the argument bytes follow the type tag */
     }
-    return (int)(4 + body);
+    return (int)((size_t)(q - buf) + args_len);
 }
 
-/* A bundle around already-built packets. This decoder's bundle layout is:
- * int32(body size) + "#bundle\0" + int64 time tag + for each packet
- * int32(size) + size bytes. buf[0..3] holds the size of everything after it. */
+/* A bundle around already-built packets, as it goes on the wire (OSC 1.0):
+ * "#bundle\0" + int64 time tag + for each packet int32(size) + size bytes.
+ * The size is the byte length of the element's contents only. */
 static int bundle_packet(unsigned char *buf, const unsigned char *inner[], const size_t lens[], int n)
 {
-    size_t body = 8 + 8; /* the "#bundle\0" marker and the time tag */
+    memcpy(buf, "#bundle", 7);
+    buf[7] = 0;
+    memset(buf + 8, 0, 8); /* time tag: zero (8 bytes) */
+    unsigned char *q = buf + 16;
     for (int i = 0; i < n; i++) {
-        body += 4 + lens[i];
-    }
-    put32(buf, (uint32_t)body);
-    memcpy(buf + 4, "#bundle", 7);
-    buf[11] = 0;
-    memset(buf + 12, 0, 8); /* time tag: zero (8 bytes) */
-    unsigned char *q = buf + 20;
-    for (int i = 0; i < n; i++) {
-        /* each entry is [int32 payload_len][payload]; the payload is the
-         * message content without any inner size prefix, so copy it from
-         * inner[i]+4 (skipping the standalone packet's own prefix). */
         put32(q, (uint32_t)lens[i]);
-        memcpy(q + 4, inner[i] + 4, lens[i]);
+        memcpy(q + 4, inner[i], lens[i]);
         q += 4 + lens[i];
     }
-    return (int)(4 + body);
+    return (int)((size_t)(q - buf));
 }
 
 int main(void)
@@ -163,6 +150,32 @@ int main(void)
     ctl.a = 9; /* never declared */
     CHECK(tv_osc_address_of(&m, &ctl) == NULL);
 
+    /* --- variable types defined by the control surface ------------------- */
+    CHECK(tv_osc_val_type_of(TV_CTL_OPACITY) == TV_OSC_VAL_FLOAT);
+    CHECK(tv_osc_val_type_of(TV_CTL_TRANSITION) == TV_OSC_VAL_FLOAT);
+    CHECK(tv_osc_val_type_of(TV_CTL_MASTER) == TV_OSC_VAL_FLOAT);
+    CHECK(tv_osc_val_type_of(TV_CTL_CROSSFADE) == TV_OSC_VAL_FLOAT);
+    CHECK(tv_osc_val_type_of(TV_CTL_PARAM) == TV_OSC_VAL_FLOAT);
+    CHECK(tv_osc_val_type_of(TV_CTL_TRIGGER) == TV_OSC_VAL_BOOL);
+    CHECK(tv_osc_val_type_of(TV_CTL_BLACKOUT) == TV_OSC_VAL_BOOL);
+    CHECK(tv_osc_val_type_of(TV_CTL_SLICE) == TV_OSC_VAL_BOOL);
+    CHECK(m.items[tv_osc_lookup(&m, "/layer/0/opacity")].val_type == TV_OSC_VAL_FLOAT);
+    CHECK(m.items[tv_osc_lookup(&m, "/layer/0/slot/0")].val_type == TV_OSC_VAL_BOOL);
+
+    char desc[TV_OSC_ADDR_LEN + 32];
+    CHECK(tv_osc_type_label(desc, sizeof desc, TV_OSC_VAL_BOOL, 0, 0) && !strcmp(desc, "Bool"));
+    CHECK(tv_osc_type_label(desc, sizeof desc, TV_OSC_VAL_FLOAT, 0, 0) && !strcmp(desc, "Float 0.0 - 1.0"));
+    CHECK(tv_osc_type_label(desc, sizeof desc, TV_OSC_VAL_INT, 0, 9) && !strcmp(desc, "Int 0 - 9"));
+    tv_ctl c_fader = {TV_CTL_OPACITY, 0, 0};
+    tv_ctl c_btn = {TV_CTL_TRIGGER, 1, 2};
+    tv_ctl c_param = {TV_CTL_PARAM, 3, 0};
+    tv_ctl c_bad = {TV_CTL_NONE, 0, 0};
+    CHECK(tv_osc_describe(desc, sizeof desc, c_fader) && !strcmp(desc, "/layer/0/opacity (Float 0.0 - 1.0)"));
+    CHECK(tv_osc_describe(desc, sizeof desc, c_btn) && !strcmp(desc, "/layer/1/slot/2 (Bool)"));
+    CHECK(tv_osc_describe(desc, sizeof desc, c_param) && !strcmp(desc, "/param/3 (Float 0.0 - 1.0)"));
+    CHECK(tv_osc_describe(desc, sizeof desc, c_bad) == 0);
+    CHECK(tv_osc_describe(desc, 10, c_fader) == 0); /* does not fit */
+
     /* --- applying text commands to a composition ------------------------- */
     static tv_deck d;
     tv_tempo t;
@@ -176,15 +189,31 @@ int main(void)
 
     CHECK(tv_osc_map_apply_text(&m, "/layer/0/opacity 0.25\n", &c, 0.0) == 1);
     CHECK(near(d.layers[0].opacity, 0.25f));
+    /* negative and >1 continuous numbers clamp to 0..1 */
+    CHECK(tv_osc_map_apply_text(&m, "/layer/0/opacity -0.5\n", &c, 0.0) == 1);
+    CHECK(near(d.layers[0].opacity, 0.0f));
+    CHECK(tv_osc_map_apply_text(&m, "/layer/0/opacity 1.5\n", &c, 0.0) == 1);
+    CHECK(near(d.layers[0].opacity, 1.0f));
     /* comma separated, and a comment and blank lines around it */
     CHECK(tv_osc_map_apply_text(&m, "# set the crossfader\n\n/master/crossfade,0.75\r\n", &c, 0.0) == 1);
     CHECK(near(d.crossfade, 0.75f));
     /* a trigger with no number presses; the slot plays */
     CHECK(tv_osc_map_apply_text(&m, "/layer/0/slot/0\n", &c, 1.0) == 1);
     CHECK(d.layers[0].active == 0);
-    /* toggles flip once per message */
+    /* a toggle takes an absolute 0/1 (>0 on, <=0 off) and does nothing if
+     * already in that state; sending no number flips it once */
     CHECK(tv_osc_map_apply_text(&m, "/blackout 1\n", &c, 1.0) == 1 && d.blackout == 1);
-    CHECK(tv_osc_map_apply_text(&m, "/blackout 1\n", &c, 1.0) == 1 && d.blackout == 0);
+    CHECK(tv_osc_map_apply_text(&m, "/blackout 1\n", &c, 1.0) == 0 && d.blackout == 1);
+    CHECK(tv_osc_map_apply_text(&m, "/blackout 2\n", &c, 1.0) == 0 && d.blackout == 1);
+    CHECK(tv_osc_map_apply_text(&m, "/blackout 0\n", &c, 1.0) == 1 && d.blackout == 0);
+    CHECK(tv_osc_map_apply_text(&m, "/blackout -1\n", &c, 1.0) == 0 && d.blackout == 0);
+    CHECK(tv_osc_map_apply_text(&m, "/blackout\n", &c, 1.0) == 1 && d.blackout == 1);
+    CHECK(tv_osc_map_apply_text(&m, "/blackout\n", &c, 1.0) == 1 && d.blackout == 0);
+    /* /accent: 1 = accents on (accents_off == 0), 0 = accents off */
+    CHECK(tv_osc_map_apply_text(&m, "/accent 1\n", &c, 1.0) == 0 && c.accents_off == 0);
+    CHECK(tv_osc_map_apply_text(&m, "/accent 0\n", &c, 1.0) == 1 && c.accents_off == 1);
+    CHECK(tv_osc_map_apply_text(&m, "/accent 0\n", &c, 1.0) == 0 && c.accents_off == 1);
+    CHECK(tv_osc_map_apply_text(&m, "/accent 1\n", &c, 1.0) == 1 && c.accents_off == 0);
     /* a continuous control with no number changes nothing */
     float op = d.layers[1].opacity;
     CHECK(tv_osc_map_apply_text(&m, "/layer/1/opacity\n", &c, 1.0) == 0);
@@ -222,42 +251,52 @@ int main(void)
     /* a float message */
     unsigned char args[4];
     put_f(args, 0.5f);
-    int n = msg_packet(buf, "/layer/1/opacity", ",f", args, sizeof args, NULL);
+    int n = msg_packet(buf, "/layer/1/opacity", ",f", args, sizeof args);
     CHECK(tv_osc_decode(buf, n, msgs, TV_OSC_MAX_MSGS) == 1);
     CHECK(!strcmp(msgs[0].addr, "/layer/1/opacity") && msgs[0].nvals == 1 && near(msgs[0].vals[0], 0.5f));
     CHECK(tv_osc_map_apply(&m, &msgs[0], &c, 5.0) == 1 && near(d.layers[1].opacity, 0.5f));
 
-    /* an int message presses a button */
+    /* an int message: freeze takes an absolute 0/1, so 2 clamps to 1 and on */
     put32(args, 2);
-    n = msg_packet(buf, "/freeze", ",i", args, 4, NULL);
+    n = msg_packet(buf, "/freeze", ",i", args, 4);
     CHECK(tv_osc_decode(buf, n, msgs, TV_OSC_MAX_MSGS) == 1 && near(msgs[0].vals[0], 2.0f));
     CHECK(tv_osc_map_apply(&m, &msgs[0], &c, 5.0) == 1 && d.freeze == 1);
 
+    /* OSC Bool type tags (,T and ,F) switch a toggle on and off */
+    n = msg_packet(buf, "/blackout", ",T", NULL, 0);
+    CHECK(tv_osc_decode(buf, n, msgs, TV_OSC_MAX_MSGS) == 1 && near(msgs[0].vals[0], 1.0f));
+    CHECK(tv_osc_map_apply(&m, &msgs[0], &c, 5.0) == 1 && d.blackout == 1);
+    n = msg_packet(buf, "/blackout", ",F", NULL, 0);
+    CHECK(tv_osc_decode(buf, n, msgs, TV_OSC_MAX_MSGS) == 1 && near(msgs[0].vals[0], 0.0f));
+    CHECK(tv_osc_map_apply(&m, &msgs[0], &c, 5.0) == 1 && d.blackout == 0);
+
     /* a message with no type tag at all: a button press */
-    n = msg_packet(buf, "/accent", NULL, NULL, 0, NULL);
+    n = msg_packet(buf, "/accent", NULL, NULL, 0);
     CHECK(tv_osc_decode(buf, n, msgs, TV_OSC_MAX_MSGS) == 1 && msgs[0].nvals == 0);
     CHECK(!strcmp(msgs[0].addr, "/accent"));
     CHECK(tv_osc_map_apply(&m, &msgs[0], &c, 5.0) == 1 && c.accents_off == 1);
 
-    /* strings and blobs are skipped, numbers kept */
-    unsigned char mixed[64];
+    /* strings and blobs are skipped, numbers kept; a blob's bytes are padded
+     * to 4, so what follows it is still read */
+    unsigned char mixed[64] = {0};
     put_f(mixed, 0.25f);
     unsigned char *q = put_str(mixed + 4, "hello");
     put32(q, 2); /* a blob of two bytes */
     memcpy(q + 4, "\x01\x02", 2);
-    n = msg_packet(buf, "/layer/2/opacity", ",fsb", mixed, (size_t)(q + 6 - mixed), NULL);
+    q += 8; /* the size plus the two bytes, padded to 4 */
+    put_f(q, 0.5f);
+    n = msg_packet(buf, "/layer/2/opacity", ",fsbf", mixed, (size_t)(q + 4 - mixed));
     CHECK(tv_osc_decode(buf, n, msgs, TV_OSC_MAX_MSGS) == 1);
-    CHECK(msgs[0].nvals == 1 && near(msgs[0].vals[0], 0.25f));
+    CHECK(msgs[0].nvals == 2 && near(msgs[0].vals[0], 0.25f) && near(msgs[0].vals[1], 0.5f));
 
     /* a bundle with two messages comes out in order */
     unsigned char inner1[64], inner2[64];
     put_f(args, 0.75f);
-    size_t p1, p2;
-    msg_packet(inner1, "/master/opacity", ",f", args, 4, &p1);
-    msg_packet(inner2, "/layer/3/bypass", NULL, NULL, 0, &p2);
+    int p1 = msg_packet(inner1, "/master/opacity", ",f", args, 4);
+    int p2 = msg_packet(inner2, "/layer/3/bypass", NULL, NULL, 0);
 
     const unsigned char *inners[2] = {inner1, inner2};
-    size_t lens[2] = {p1, p2}; /* payload lengths, what the bundle stores */
+    size_t lens[2] = {(size_t)p1, (size_t)p2}; /* full wire packets */
     n = bundle_packet(buf, inners, lens, 2);
     CHECK(tv_osc_decode(buf, n, msgs, TV_OSC_MAX_MSGS) == 2);
     CHECK(!strcmp(msgs[0].addr, "/master/opacity") && near(msgs[0].vals[0], 0.75f));
@@ -265,11 +304,84 @@ int main(void)
     CHECK(tv_osc_map_apply(&m, &msgs[0], &c, 6.0) == 1 && near(d.master, 0.75f));
     CHECK(tv_osc_map_apply(&m, &msgs[1], &c, 6.0) == 1 && d.layers[3].bypass == 1);
 
+    /* a bundle with one message inside another comes out in order */
+    unsigned char inner3[64];
+    put_f(args, 0.25f);
+    int p3 = msg_packet(inner3, "/layer/1/opacity", ",f", args, 4);
+    unsigned char outer[128];
+    const unsigned char *in2[1] = {inner3};
+    size_t l2[1] = {(size_t)p3};
+    int nb = bundle_packet(outer, in2, l2, 1);
+    const unsigned char *in1[1] = {outer};
+    size_t l1[1] = {(size_t)nb};
+    n = bundle_packet(buf, in1, l1, 1);
+    CHECK(tv_osc_decode(buf, n, msgs, TV_OSC_MAX_MSGS) == 1);
+    CHECK(!strcmp(msgs[0].addr, "/layer/1/opacity") && near(msgs[0].vals[0], 0.25f));
+
+    /* exact wire bytes from a real OSC 1.0 sender:
+     * 1) button press "/blackout\0\0\0" (12 bytes) */
+    static const unsigned char bo[] = {'/', 'b', 'l', 'a', 'c', 'k', 'o', 'u', 't', 0, 0, 0};
+    CHECK(tv_osc_decode(bo, sizeof bo, msgs, TV_OSC_MAX_MSGS) == 1);
+    CHECK(!strcmp(msgs[0].addr, "/blackout") && msgs[0].nvals == 0);
+
+    /* 2) float message "/layer/0/opacity" (16 chars -> 4 NULs) + ",f\0\0" + 0.5f */
+    static const unsigned char wire_f[] = {'/', 'l', 'a', 'y', 'e', 'r', '/', '0', '/', 'o', 'p',  'a',  'c',  'i',
+                                           't', 'y', 0,   0,   0,   0,   ',', 'f', 0,   0,   0x3f, 0x00, 0x00, 0x00};
+    CHECK(tv_osc_decode(wire_f, sizeof wire_f, msgs, TV_OSC_MAX_MSGS) == 1);
+    CHECK(!strcmp(msgs[0].addr, "/layer/0/opacity") && msgs[0].nvals == 1 && near(msgs[0].vals[0], 0.5f));
+
+    /* 3) real OSC 1.0 bundle: element sizes are content lengths ONLY (12 and 28) */
+    static const unsigned char wire_bundle[] = {
+        '#', 'b', 'u', 'n', 'd', 'l', 'e', 0,   0,    0,    0,    0,   0,   0,   0,   1,  /* time tag: immediately */
+        0,   0,   0,   12,                                                                /* element 0 length = 12 */
+        '/', 'b', 'l', 'a', 'c', 'k', 'o', 'u', 't',  0,    0,    0,   0,   0,   0,   28, /* element 1 length = 28 */
+        '/', 'l', 'a', 'y', 'e', 'r', '/', '0', '/',  'o',  'p',  'a', 'c', 'i', 't', 'y',
+        0,   0,   0,   0,   ',', 'f', 0,   0,   0x3f, 0x00, 0x00, 0x00};
+    CHECK(tv_osc_decode(wire_bundle, sizeof wire_bundle, msgs, TV_OSC_MAX_MSGS) == 2);
+    CHECK(!strcmp(msgs[0].addr, "/blackout") && msgs[0].nvals == 0);
+    CHECK(!strcmp(msgs[1].addr, "/layer/0/opacity") && msgs[1].nvals == 1 && near(msgs[1].vals[0], 0.5f));
+
+    /* NaN argument is ignored when applied */
+    unsigned char nan_args[4] = {0x7f, 0xc0, 0x00, 0x00};
+    n = msg_packet(buf, "/layer/0/opacity", ",f", nan_args, 4);
+    CHECK(tv_osc_decode(buf, n, msgs, TV_OSC_MAX_MSGS) == 1);
+    float op_before = d.layers[0].opacity;
+    CHECK(tv_osc_map_apply(&m, &msgs[0], &c, 6.0) == 0 && near(d.layers[0].opacity, op_before));
+
+    /* empty nested bundle before a valid message does not corrupt output */
+    unsigned char empty_bundle[16];
+    memcpy(empty_bundle, "#bundle", 7);
+    empty_bundle[7] = 0;
+    memset(empty_bundle + 8, 0, 8); /* a bundle that holds no message */
+    const unsigned char *mixed_b[2] = {empty_bundle, bo};
+    size_t mixed_bl[2] = {sizeof empty_bundle, sizeof bo};
+    n = bundle_packet(buf, mixed_b, mixed_bl, 2);
+    CHECK(tv_osc_decode(buf, n, msgs, TV_OSC_MAX_MSGS) == 1);
+    CHECK(!strcmp(msgs[0].addr, "/blackout") && msgs[0].nvals == 0);
+
     /* damaged packets decode to nothing */
-    CHECK(tv_osc_decode(buf, 2, msgs, TV_OSC_MAX_MSGS) == 0);
+    CHECK(tv_osc_decode(buf, 2, msgs, TV_OSC_MAX_MSGS) == 0); /* too short for a string */
     CHECK(tv_osc_decode(buf, -1, msgs, TV_OSC_MAX_MSGS) == 0);
-    unsigned char trunc[8] = {0, 0, 0, 20}; /* says 20 bytes follow, none do */
-    CHECK(tv_osc_decode(trunc, sizeof trunc, msgs, TV_OSC_MAX_MSGS) == 0);
+    unsigned char no_nul[8] = {'/', 'a', 'b', 'c', 'd', 'e', 'f', 'g'}; /* no NUL: not a string */
+    CHECK(tv_osc_decode(no_nul, sizeof no_nul, msgs, TV_OSC_MAX_MSGS) == 0);
+    unsigned char no_slash[12] = {'b', 'l', 'a', 'c', 'k', 'o', 'u', 't', 0, 0, 0, 0}; /* not an OSC address */
+    CHECK(tv_osc_decode(no_slash, sizeof no_slash, msgs, TV_OSC_MAX_MSGS) == 0);
+    unsigned char bad_tag[32];
+    int tn = msg_packet(bad_tag, "/blackout", ",x", NULL, 0); /* an unknown type tag */
+    CHECK(tv_osc_decode(bad_tag, tn, msgs, TV_OSC_MAX_MSGS) == 0);
+    unsigned char cut_arg[32];
+    int cn = msg_packet(cut_arg, "/layer/0/opacity", ",f", NULL, 0); /* says float, none follows */
+    CHECK(tv_osc_decode(cut_arg, cn, msgs, TV_OSC_MAX_MSGS) == 0);
+    unsigned char huge_blob_args[4] = {0x7f, 0xff, 0xff, 0xff}; /* INT_MAX blob size */
+    int hn = msg_packet(buf, "/blackout", ",b", huge_blob_args, 4);
+    CHECK(tv_osc_decode(buf, hn, msgs, TV_OSC_MAX_MSGS) == 0);
+    CHECK(tv_osc_decode(empty_bundle, sizeof empty_bundle, msgs, TV_OSC_MAX_MSGS) == 0);
+    /* bundle with 2 trailing garbage bytes does not read past the end */
+    unsigned char trail_bundle[18];
+    memcpy(trail_bundle, empty_bundle, sizeof empty_bundle);
+    trail_bundle[16] = 0;
+    trail_bundle[17] = 1;
+    CHECK(tv_osc_decode(trail_bundle, sizeof trail_bundle, msgs, TV_OSC_MAX_MSGS) == 0);
 
     T_DONE();
 }
