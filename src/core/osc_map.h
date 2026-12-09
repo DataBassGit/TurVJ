@@ -30,6 +30,9 @@
  *   /layer/L/transition    transition time, 0..1 maps to 0..5 s
  *   /master/opacity        master level, 0..1
  *   /master/crossfade      crossfader, 0 = side A .. 1 = side B
+ *   /layer/L/fx/F/param/P  parameter P of layer L's effect F, 0..1
+ *   /master/fx/F/param/P   parameter P of master effect F, 0..1
+ *   /layer/L/slot/C/param/P parameter P of layer L's generator in slot C, 0..1
  *   /param/P               parameter P of the selected layer's focus, 0..1
  *   /slice/N               hold the beat slicer at note N (1, 2, 4 .. 32)
  *   /blackout              blackout (toggle)
@@ -113,10 +116,21 @@ tv_osc_val_type tv_osc_val_type_of(tv_ctl_kind kind);
  * Returns the length written, or 0 if cap is too small. */
 size_t tv_osc_type_label(char *out, size_t cap, tv_osc_val_type type, int min, int max);
 
+typedef enum {
+    TV_OSC_PARAM_FOCUS = 0,     /* /param/P (selected layer's focus) */
+    TV_OSC_PARAM_MASTER_FX = 1, /* /master/fx/F/param/P (a = F) */
+    TV_OSC_PARAM_LAYER_FX = 2,  /* /layer/L/fx/F/param/P (a = L, b = F) */
+    TV_OSC_PARAM_SLOT = 3       /* /layer/L/slot/C/param/P (a = L, b = C) */
+} tv_osc_param_target;
+
 /* Formats a control's OSC address and variable type for the UI, e.g.
  * "/layer/0/opacity (Float 0.0 - 1.0)" or "/layer/0/slot/0 (Bool)".
  * Returns the length written, or 0 if unknown or cap is too small. */
 size_t tv_osc_describe(char *out, size_t cap, tv_ctl ctl);
+
+/* Formats a nested parameter's OSC address and type for the UI, e.g.
+ * "/master/fx/1/param/0 (Float 0.0 - 1.0)". Returns length written, or 0. */
+size_t tv_osc_describe_param(char *out, size_t cap, tv_osc_param_target target, int a, int b, int param);
 
 /* The declared address of a control, or NULL if it was never declared. */
 const char *tv_osc_address_of(const tv_osc_map *m, const tv_ctl *ctl);

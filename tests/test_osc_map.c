@@ -175,6 +175,16 @@ int main(void)
     CHECK(tv_osc_describe(desc, sizeof desc, c_param) && !strcmp(desc, "/param/3 (Float 0.0 - 1.0)"));
     CHECK(tv_osc_describe(desc, sizeof desc, c_bad) == 0);
     CHECK(tv_osc_describe(desc, 10, c_fader) == 0); /* does not fit */
+    CHECK(tv_osc_describe_param(desc, sizeof desc, TV_OSC_PARAM_MASTER_FX, 1, 0, 2) &&
+          !strcmp(desc, "/master/fx/1/param/2 (Float 0.0 - 1.0)"));
+    CHECK(tv_osc_describe_param(desc, sizeof desc, TV_OSC_PARAM_LAYER_FX, 2, 1, 3) &&
+          !strcmp(desc, "/layer/2/fx/1/param/3 (Float 0.0 - 1.0)"));
+    CHECK(tv_osc_describe_param(desc, sizeof desc, TV_OSC_PARAM_SLOT, 1, 5, 0) &&
+          !strcmp(desc, "/layer/1/slot/5/param/0 (Float 0.0 - 1.0)"));
+    CHECK(tv_osc_describe_param(desc, sizeof desc, TV_OSC_PARAM_FOCUS, 0, 0, 4) &&
+          !strcmp(desc, "/param/4 (Float 0.0 - 1.0)"));
+    CHECK(tv_osc_describe_param(desc, sizeof desc, TV_OSC_PARAM_MASTER_FX, TV_MASTER_FX, 0, 0) == 0);
+    CHECK(tv_osc_describe_param(desc, sizeof desc, TV_OSC_PARAM_LAYER_FX, 0, 0, TV_FX_PARAMS) == 0);
 
     /* --- applying text commands to a composition ------------------------- */
     static tv_deck d;
@@ -226,6 +236,26 @@ int main(void)
     /* select the layer, then its parameters reach its effect */
     CHECK(tv_osc_map_apply_text(&m, "/layer/0/select 1\n/param/3 0.5\n", &c, 1.0) == 2);
     CHECK(c.selected_layer == 0 && near(d.layers[0].fx[0].params[3], 0.5f));
+    /* direct nested parameter addresses: master fx, layer fx, and generator slots */
+    CHECK(tv_osc_map_apply_text(&m, "/master/fx/0/param/1 0.25\n", &c, 1.0) == 0); /* no effect yet */
+    snprintf(d.master_fx[0].name, sizeof d.master_fx[0].name, "edges.frag");
+    snprintf(d.master_fx[1].name, sizeof d.master_fx[1].name, "haze.frag");
+    CHECK(tv_osc_map_apply_text(&m, "/master/fx/0/param/1 0.25\n/master/fx/1/param/1 0.75\n", &c, 1.0) == 2);
+    CHECK(near(d.master_fx[0].params[1], 0.25f) && near(d.master_fx[1].params[1], 0.75f));
+    snprintf(d.layers[0].fx[1].name, sizeof d.layers[0].fx[1].name, "blur.frag");
+    CHECK(tv_osc_map_apply_text(&m, "/layer/0/fx/0/param/2 0.3\n/layer/0/fx/1/param/2 0.8\n", &c, 1.0) == 2);
+    CHECK(near(d.layers[0].fx[0].params[2], 0.3f) && near(d.layers[0].fx[1].params[2], 0.8f));
+    tv_deck_set_slot(&d, 2, 3, TV_SLOT_SOURCE, "plasma.frag");
+    CHECK(tv_osc_map_apply_text(&m, "/layer/2/slot/3/param/4 0.6\n", &c, 1.0) == 1);
+    CHECK(near(d.layers[2].slots[3].params[4], 0.6f));
+    CHECK(tv_osc_map_apply_text(&m, "/layer/0/slot/0/param/0 0.5\n", &c, 1.0) == 0); /* clip, not source */
+    CHECK(tv_osc_map_apply_text(&m, "/master/fx/0/param/1 -0.5\n", &c, 1.0) == 1 &&
+          near(d.master_fx[0].params[1], 0.0f));
+    CHECK(tv_osc_map_apply_text(&m, "/master/fx/0/param/1 1.5\n", &c, 1.0) == 1 &&
+          near(d.master_fx[0].params[1], 1.0f));
+    CHECK(tv_osc_map_apply_text(&m, "/master/fx/0/param/1\n", &c, 1.0) == 0);      /* missing value */
+    CHECK(tv_osc_map_apply_text(&m, "/master/fx/00/param/1 0.5\n", &c, 1.0) == 0); /* non-canonical index */
+    CHECK(tv_osc_map_apply_text(&m, "/master/fx/9/param/1 0.5\n", &c, 1.0) == 0);  /* out of range */
     /* transition time: 0..1 maps to 0..5 s */
     CHECK(tv_osc_map_apply_text(&m, "/layer/1/transition 0.5\n", &c, 1.0) == 1);
     CHECK(near(d.layers[1].transition, 2.5f));

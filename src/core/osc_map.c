@@ -124,6 +124,40 @@ size_t tv_osc_describe(char *out, size_t cap, tv_ctl ctl)
     return gen(out, cap, "%s (%s)", addr, label);
 }
 
+size_t tv_osc_describe_param(char *out, size_t cap, tv_osc_param_target target, int a, int b, int param)
+{
+    char addr[TV_OSC_ADDR_LEN];
+    char label[32];
+    size_t n = 0;
+    if (!out || cap == 0 || param < 0 || param >= TV_FX_PARAMS) {
+        return 0;
+    }
+    switch (target) {
+    case TV_OSC_PARAM_MASTER_FX:
+        n = a >= 0 && a < TV_MASTER_FX ? gen(addr, sizeof addr, "/master/fx/%d/param/%d", a, param) : 0;
+        break;
+    case TV_OSC_PARAM_LAYER_FX:
+        n = a >= 0 && a < TV_LAYERS && b >= 0 && b < TV_LAYER_FX
+                ? gen(addr, sizeof addr, "/layer/%d/fx/%d/param/%d", a, b, param)
+                : 0;
+        break;
+    case TV_OSC_PARAM_SLOT:
+        n = a >= 0 && a < TV_LAYERS && b >= 0 && b < TV_COLUMNS
+                ? gen(addr, sizeof addr, "/layer/%d/slot/%d/param/%d", a, b, param)
+                : 0;
+        break;
+    case TV_OSC_PARAM_FOCUS:
+        n = gen(addr, sizeof addr, "/param/%d", param);
+        break;
+    default:
+        return 0;
+    }
+    if (!n || !tv_osc_type_label(label, sizeof label, TV_OSC_VAL_FLOAT, 0, 0)) {
+        return 0;
+    }
+    return gen(out, cap, "%s (%s)", addr, label);
+}
+
 int tv_osc_declare(tv_osc_map *m, tv_ctl ctl)
 {
     char addr[TV_OSC_ADDR_LEN];
@@ -429,6 +463,95 @@ static int tv_osc_toggle_state(const tv_control *c, const tv_ctl *ctl)
     }
 }
 
+/* Reads a non-negative canonical decimal index ("0", "1", .. "31") up to `end_ch`.
+ * Rejects signs, spaces, empty segments and leading zeros like "01". */
+static const char *parse_idx(const char *p, char end_ch, int *out)
+{
+    if (!p || *p < '0' || *p > '9') {
+        return NULL;
+    }
+    if (*p == '0' && p[1] >= '0' && p[1] <= '9') {
+        return NULL;
+    }
+    int v = 0;
+    while (*p >= '0' && *p <= '9') {
+        if (v > 1000) {
+            return NULL;
+        }
+        v = v * 10 + (*p++ - '0');
+    }
+    if (*p != end_ch) {
+        return NULL;
+    }
+    *out = v;
+    return end_ch ? p + 1 : p;
+}
+
+/* Matches direct parameter addresses:
+ *   /master/fx/F/param/P
+ *   /layer/L/fx/F/param/P
+ *   /layer/L/slot/C/param/P
+ * Returns 1 if applied, 0 if the address does not match or the target is empty. */
+static int apply_direct_param(const tv_osc_msg *msg, tv_control *c)
+{
+    tv_deck *d = c->deck;
+    if (!d || msg->nvals <= 0) {
+        return 0;
+    }
+    float v = msg->vals[0];
+    if (!(v == v)) {
+        return 0; /* NaN */
+    }
+    if (v < 0.0f) {
+        v = 0.0f;
+    } else if (v > 1.0f) {
+        v = 1.0f;
+    }
+    const char *s = msg->addr;
+    float *params = NULL;
+    int p = -1;
+    if (strncmp(s, "/master/fx/", 11) == 0) {
+        int f = -1;
+        const char *q = parse_idx(s + 11, '/', &f);
+        if (!q || strncmp(q, "param/", 6) != 0 || !parse_idx(q + 6, '\0', &p)) {
+            return 0;
+        }
+        if (f >= 0 && f < TV_MASTER_FX && d->master_fx[f].name[0]) {
+            params = d->master_fx[f].params;
+        }
+    } else if (strncmp(s, "/layer/", 7) == 0) {
+        int l = -1;
+        const char *q = parse_idx(s + 7, '/', &l);
+        if (!q || l < 0 || l >= TV_LAYERS) {
+            return 0;
+        }
+        if (strncmp(q, "fx/", 3) == 0) {
+            int f = -1;
+            const char *r = parse_idx(q + 3, '/', &f);
+            if (!r || strncmp(r, "param/", 6) != 0 || !parse_idx(r + 6, '\0', &p)) {
+                return 0;
+            }
+            if (f >= 0 && f < TV_LAYER_FX && d->layers[l].fx[f].name[0]) {
+                params = d->layers[l].fx[f].params;
+            }
+        } else if (strncmp(q, "slot/", 5) == 0) {
+            int col = -1;
+            const char *r = parse_idx(q + 5, '/', &col);
+            if (!r || strncmp(r, "param/", 6) != 0 || !parse_idx(r + 6, '\0', &p)) {
+                return 0;
+            }
+            if (col >= 0 && col < d->columns && d->layers[l].slots[col].kind == TV_SLOT_SOURCE) {
+                params = d->layers[l].slots[col].params;
+            }
+        }
+    }
+    if (!params || p < 0 || p >= TV_FX_PARAMS) {
+        return 0;
+    }
+    params[p] = v;
+    return 1;
+}
+
 int tv_osc_map_apply(tv_osc_map *m, const tv_osc_msg *msg, tv_control *c, double now)
 {
     if (!m || !msg || !c) {
@@ -436,7 +559,7 @@ int tv_osc_map_apply(tv_osc_map *m, const tv_osc_msg *msg, tv_control *c, double
     }
     int i = tv_osc_lookup(m, msg->addr);
     if (i < 0) {
-        return 0;
+        return apply_direct_param(msg, c);
     }
     const tv_osc_entry *e = &m->items[i];
     float v = 1.0f;

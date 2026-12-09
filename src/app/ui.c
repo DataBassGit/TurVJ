@@ -737,15 +737,47 @@ static void midi_learn(tv_ui *ui, double now)
         }
         return;
     }
-    /* OSC addresses use the real column index, not the screen-relative MIDI offset. */
-    tv_ctl osc_c = c;
-    if (osc_c.kind == TV_CTL_TRIGGER_COLUMN) {
-        osc_c.a = col;
-    } else if (osc_c.kind == TV_CTL_TRIGGER) {
-        osc_c.b = col;
-    }
     char osc_desc[TV_OSC_ADDR_LEN + 32];
-    int has_osc = tv_osc_describe(osc_desc, sizeof osc_desc, osc_c) > 0;
+    int has_osc = 0;
+    if (ui->mode == MODE_PARAMS) {
+        if (tv_nav_is_master(&ui->nav) && ui->nav.cell >= TV_MASTER_FX1 &&
+            ui->nav.cell - TV_MASTER_FX1 < TV_MASTER_FX) {
+            has_osc = tv_osc_describe_param(osc_desc, sizeof osc_desc, TV_OSC_PARAM_MASTER_FX,
+                                            ui->nav.cell - TV_MASTER_FX1, 0, ui->param_sel) > 0;
+        } else if (layer >= 0 && (strip == TV_STRIP_FX1 || strip == TV_STRIP_FX2)) {
+            has_osc = tv_osc_describe_param(osc_desc, sizeof osc_desc, TV_OSC_PARAM_LAYER_FX, layer,
+                                            strip - TV_STRIP_FX1, ui->param_sel) > 0;
+        } else if (layer >= 0 && col >= 0 && a->deck.layers[layer].slots[col].kind == TV_SLOT_SOURCE) {
+            has_osc =
+                tv_osc_describe_param(osc_desc, sizeof osc_desc, TV_OSC_PARAM_SLOT, layer, col, ui->param_sel) > 0;
+        } else if (layer >= 0) {
+            const tv_layer *l = &a->deck.layers[layer];
+            if (l->active >= 0 && l->slots[l->active].kind == TV_SLOT_SOURCE) {
+                has_osc = tv_osc_describe_param(osc_desc, sizeof osc_desc, TV_OSC_PARAM_SLOT, layer, l->active,
+                                                ui->param_sel) > 0;
+            } else {
+                for (int fi = 0; fi < TV_LAYER_FX; fi++) {
+                    if (l->fx[fi].name[0]) {
+                        has_osc = tv_osc_describe_param(osc_desc, sizeof osc_desc, TV_OSC_PARAM_LAYER_FX, layer, fi,
+                                                        ui->param_sel) > 0;
+                        break;
+                    }
+                }
+            }
+            if (!has_osc) {
+                has_osc = tv_osc_describe_param(osc_desc, sizeof osc_desc, TV_OSC_PARAM_FOCUS, 0, 0, ui->param_sel) > 0;
+            }
+        }
+    } else {
+        /* OSC addresses use the real column index, not the screen-relative MIDI offset. */
+        tv_ctl osc_c = c;
+        if (osc_c.kind == TV_CTL_TRIGGER_COLUMN) {
+            osc_c.a = col;
+        } else if (osc_c.kind == TV_CTL_TRIGGER) {
+            osc_c.b = col;
+        }
+        has_osc = tv_osc_describe(osc_desc, sizeof osc_desc, osc_c) > 0;
+    }
     char msg[160];
     if (!a->midi) {
         if (has_osc) {

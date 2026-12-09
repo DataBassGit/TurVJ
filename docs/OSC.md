@@ -52,6 +52,9 @@ panel shows its OSC address and variable type on the status line (for example,
 | `/layer/L/transition` | transition time (0..5 s) | Float 0.0 - 1.0 |
 | `/master/opacity` | master level | Float 0.0 - 1.0 |
 | `/master/crossfade` | crossfader (0 = side A .. 1 = side B) | Float 0.0 - 1.0 |
+| `/master/fx/F/param/P` | parameter P of master effect F | Float 0.0 - 1.0 |
+| `/layer/L/fx/F/param/P` | parameter P of layer L's effect F | Float 0.0 - 1.0 |
+| `/layer/L/slot/C/param/P` | parameter P of layer L's generator in slot C | Float 0.0 - 1.0 |
 | `/param/P` | parameter P of the selected layer's focus | Float 0.0 - 1.0 |
 | `/slice/N` | hold the beat slicer at note N (1, 2, 4 .. 32) | Bool (1/T/none = hold, 0/F = release) |
 | `/blackout` | blackout | Bool (0/F = off, 1/T = on, none = flip) |
@@ -85,7 +88,7 @@ A bundle of the three arrives and is carried out in order, within one frame.
 
 The address generation, the decoder (messages, bundles, nested bundles, every
 argument type, damaged packets) and applying are unit-tested:
-`tests/test_osc_map.c`, 139 checks, part of `make test`. The UDP side
+`tests/test_osc_map.c`, 158 checks, part of `make test`. The UDP side
 (`src/app/osc.c`) is thin - open a socket, declare the vocabulary, read
 packets per frame - but has not been run against a real sender on the device
 yet.
