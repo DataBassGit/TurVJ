@@ -36,7 +36,7 @@ Output goes to `-OutDir`, by default a `TurVJ` subfolder next to the first input
 | `-Recurse` | off | Scan folders recursively |
 | `-Force` | off | Overwrite existing outputs |
 
-Exit code is 0 if nothing failed, 1 otherwise. A failed clip does not stop the batch and leaves no partial file. A summary (converted / skipped / failed, total size) is printed at the end. Messages are in Czech.
+Exit code is 0 if nothing failed, 1 otherwise. A failed clip does not stop the batch and leaves no partial file. A summary (converted / skipped / failed, total size) is printed at the end. Messages are in English.
 
 ## Size and data rate
 
