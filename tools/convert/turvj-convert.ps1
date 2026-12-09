@@ -18,7 +18,7 @@ param(
     [string[]]$Path,
     [string]$OutDir,
     [ValidateSet(360, 540, 720)][int]$Size = 540,
-    [ValidateRange(0, 240)][double]$Fps = 30,
+    [ValidateRange(0, 240)][double]$Fps = 0,
     [ValidateSet('hap', 'hap_alpha', 'hap_q')][string]$Format = 'hap',
     [ValidateRange(1, 64)][int]$Chunks = 1,
     [switch]$Recurse,
@@ -87,7 +87,7 @@ function Invoke-Tool([string]$Exe, [string[]]$ToolArgs) {
 
 function Get-ClipInfo([string]$File) {
     $r = Invoke-Tool $ffprobe @('-v', 'error', '-select_streams', 'v:0',
-        '-show_entries', 'stream=codec_name,width,height,avg_frame_rate,r_frame_rate:format=duration',
+        '-show_entries', 'stream=codec_name,width,height,avg_frame_rate,r_frame_rate,color_space:format=duration',
         '-of', 'json', $File)
     if ($r.ExitCode -ne 0) { return $null }
     try { $j = $r.Out | ConvertFrom-Json } catch { return $null }
@@ -101,7 +101,7 @@ function Get-ClipInfo([string]$File) {
     $rate = [string]$s.avg_frame_rate
     if (-not $rate -or $rate -eq '0/0') { $rate = [string]$s.r_frame_rate }
     if ($rate -match '^(\d+)/(\d+)$' -and [double]$Matches[2] -ne 0) { $fps = [double]$Matches[1] / [double]$Matches[2] }
-    return [pscustomobject]@{ Codec = $s.codec_name; Width = [int]$s.width; Height = [int]$s.height; Duration = $dur; Fps = $fps }
+    return [pscustomobject]@{ Codec = $s.codec_name; Width = [int]$s.width; Height = [int]$s.height; Duration = $dur; Fps = $fps; ColorSpace = [string]$s.color_space }
 }
 
 # ------------------------------------------------------------- inputs -----
@@ -210,6 +210,9 @@ foreach ($f in $files) {
 
         $info = Get-ClipInfo $f.FullName
         if (-not $info) { throw 'file has no readable video stream (ffprobe failed)' }
+        # Resolume DXV in high quality decodes to YCgCo, which ffmpeg's scaler cannot read: zscale converts it first.
+        $pre = ''
+        if ($info.ColorSpace -eq 'ycgco') { $pre = 'zscale=matrixin=ycgco:matrix=709:rangein=full:range=limited,' }
         $srcFps = ''
         if ($info.Fps -gt 0) { $srcFps = ', ' + $info.Fps.ToString('0.##') + ' fps' }
         Say ('  Source: {0}x{1}, {2} s, codec {3}{4}' -f $info.Width, $info.Height, $info.Duration.ToString('0.0'), $info.Codec, $srcFps)
@@ -233,7 +236,7 @@ foreach ($f in $files) {
             Say ('  Converting to HAP {0}x{1} ...' -f $W, $H)
             $r = Invoke-Tool $ffmpeg @('-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
                 '-i', $f.FullName, '-map', '0:v:0', '-an', '-sn', '-dn', '-map_chapters', '-1',
-                '-vf', $vf, '-c:v', 'hap', '-format', $Format, '-chunks', [string]$Chunks,
+                '-vf', ($pre + $vf), '-c:v', 'hap', '-format', $Format, '-chunks', [string]$Chunks,
                 '-f', 'mov', $partMov)
             if ($r.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $partMov)) {
                 $msg = ($r.Err.Trim() -split "`r?`n" | Select-Object -Last 3) -join ' | '
@@ -266,7 +269,7 @@ foreach ($f in $files) {
         if ($info.Duration -gt 0) { $mid = $info.Duration / 2 }
         $tr = Invoke-Tool $ffmpeg @('-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
             '-ss', $mid.ToString('0.###', $inv), '-i', $f.FullName, '-map', '0:v:0', '-an',
-            '-frames:v', '1', '-vf', $thumbVf, '-q:v', '3', '-update', '1', $outJpg)
+            '-frames:v', '1', '-vf', ($pre + $thumbVf), '-q:v', '3', '-update', '1', $outJpg)
         if ($tr.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $outJpg)) {
             Say ('  WARNING: could not create the .jpg thumbnail: ' + $tr.Err.Trim()) 'Yellow'
         }

@@ -27,7 +27,7 @@ Output goes to `-OutDir`, by default a `TurVJ` subfolder next to the first input
 |---|---|---|
 | `-OutDir <path>` | `<input>\TurVJ` | Output folder |
 | `-Size 360\|540\|720` | `540` | 640x360, 960x540, 1280x720. Scaled to fit, black bars to exact 16:9, aspect kept |
-| `-Fps <n>` | `30` | Output frame rate; `0` keeps the source rate |
+| `-Fps <n>` | `0` | Output frame rate; `0` keeps the source rate |
 | `-Format hap\|hap_alpha\|hap_q` | `hap` | Hap (DXT1), Hap Alpha (DXT5, for transparency; padding is transparent), Hap Q (DXT5-YCoCg, best quality, twice the data) |
 | `-Chunks <n>` | `1` | HAP encoder chunk count |
 | `-Recurse` | off | Scan folders recursively |
