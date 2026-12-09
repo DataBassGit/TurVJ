@@ -22,6 +22,8 @@ param(
     [ValidateSet('hap', 'hap_alpha', 'hap_q')][string]$Format = 'hap',
     [ValidateRange(1, 64)][int]$Chunks = 1,
     [switch]$Recurse,
+    # Cut away black bars baked into the picture (letterbox / pillarbox), where they are plainly bars.
+    [switch]$Crop,
     [switch]$Force
 )
 
@@ -102,6 +104,44 @@ function Get-ClipInfo([string]$File) {
     if (-not $rate -or $rate -eq '0/0') { $rate = [string]$s.r_frame_rate }
     if ($rate -match '^(\d+)/(\d+)$' -and [double]$Matches[2] -ne 0) { $fps = [double]$Matches[1] / [double]$Matches[2] }
     return [pscustomobject]@{ Codec = $s.codec_name; Width = [int]$s.width; Height = [int]$s.height; Duration = $dur; Fps = $fps; ColorSpace = [string]$s.color_space }
+}
+
+# -Crop: black bars baked into the picture (letterbox / pillarbox). The picture is sampled at nine places; bars
+# are cut only if they are plainly bars: black on one axis only, about the same on both sides, at every sample.
+# A picture that is smaller on both axes (a figure on a black background) is left alone.
+function Get-BarCrop([string]$File, $Info, [string]$Pre) {
+    $W = $Info.Width; $H = $Info.Height
+    $x0 = $W; $y0 = $H; $x1 = 0; $y1 = 0; $hits = 0
+    $points = @(0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
+    if ($Info.Duration -le 0) { $points = @(0.0) }
+    foreach ($p in $points) {
+        $t = $Info.Duration * $p
+        $r = Invoke-Tool $ffmpeg @('-nostdin', '-hide_banner', '-loglevel', 'info', '-ss', $t.ToString('0.###', $inv),
+            '-i', $File, '-map', '0:v:0', '-an', '-frames:v', '2',
+            '-vf', ($Pre + 'cropdetect=limit=24:round=2:reset=0'), '-f', 'null', '-')
+        $m = [regex]::Matches($r.Err, 'crop=(\d+):(\d+):(\d+):(\d+)')
+        if ($m.Count -lt 1) { continue }   # a black frame gives no usable box
+        $g = $m[$m.Count - 1].Groups
+        $cw = [int]$g[1].Value; $ch = [int]$g[2].Value; $cx = [int]$g[3].Value; $cy = [int]$g[4].Value
+        if ($cw -lt 16 -or $ch -lt 16) { continue }
+        $x0 = [Math]::Min($x0, $cx); $y0 = [Math]::Min($y0, $cy)
+        $x1 = [Math]::Max($x1, $cx + $cw); $y1 = [Math]::Max($y1, $cy + $ch)
+        $hits++
+    }
+    if ($hits -lt [Math]::Min(3, $points.Count)) { return $null }
+    $tolW = [Math]::Max(4, [int]($W * 0.01)); $tolH = [Math]::Max(4, [int]($H * 0.01))
+    $left = $x0; $right = $W - $x1; $top = $y0; $bottom = $H - $y1
+    $fullW = ($left -le $tolW) -and ($right -le $tolW)
+    $fullH = ($top -le $tolH) -and ($bottom -le $tolH)
+    if ($fullW -and -not $fullH -and ($top + $bottom) -ge ($H * 0.04) -and [Math]::Abs($top - $bottom) -le [Math]::Max(8, $H * 0.05)) {
+        $cy = $top - ($top % 2); $ch = $y1 - $cy; $ch = $ch - ($ch % 2)
+        return [pscustomobject]@{ Filter = ('crop={0}:{1}:0:{2},' -f $W, $ch, $cy); What = 'bars at the top and bottom removed'; W = $W; H = $ch }
+    }
+    if ($fullH -and -not $fullW -and ($left + $right) -ge ($W * 0.04) -and [Math]::Abs($left - $right) -le [Math]::Max(8, $W * 0.05)) {
+        $cx = $left - ($left % 2); $cw = $x1 - $cx; $cw = $cw - ($cw % 2)
+        return [pscustomobject]@{ Filter = ('crop={0}:{1}:{2}:0,' -f $cw, $H, $cx); What = 'bars on the left and right removed'; W = $cw; H = $H }
+    }
+    return $null
 }
 
 # ------------------------------------------------------------- inputs -----
@@ -214,8 +254,15 @@ foreach ($f in $files) {
         $pre = ''
         if ($info.ColorSpace -eq 'ycgco') { $pre = 'zscale=matrixin=ycgco:matrix=709:rangein=full:range=limited,' }
         $srcFps = ''
+        $cropF = ''
         if ($info.Fps -gt 0) { $srcFps = ', ' + $info.Fps.ToString('0.##') + ' fps' }
         Say ('  Source: {0}x{1}, {2} s, codec {3}{4}' -f $info.Width, $info.Height, $info.Duration.ToString('0.0'), $info.Codec, $srcFps)
+
+        if ($Crop) {
+            $bars = Get-BarCrop $f.FullName $info $pre
+            if ($bars) { $cropF = $bars.Filter; Say ('  Crop: {0}, picture {1}x{2}' -f $bars.What, $bars.W, $bars.H) }
+            else { Say '  Crop: no clear bars found, left as it is' 'DarkGray' }
+        }
 
         $movOk = (Test-Path -LiteralPath $outMov) -and ((Get-Item -LiteralPath $outMov).LastWriteTime -gt $f.LastWriteTime)
         $jpgOk = (Test-Path -LiteralPath $outJpg) -and ((Get-Item -LiteralPath $outJpg).LastWriteTime -gt $f.LastWriteTime)
@@ -236,7 +283,7 @@ foreach ($f in $files) {
             Say ('  Converting to HAP {0}x{1} ...' -f $W, $H)
             $r = Invoke-Tool $ffmpeg @('-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
                 '-i', $f.FullName, '-map', '0:v:0', '-an', '-sn', '-dn', '-map_chapters', '-1',
-                '-vf', ($pre + $vf), '-c:v', 'hap', '-format', $Format, '-chunks', [string]$Chunks,
+                '-vf', ($pre + $cropF + $vf), '-c:v', 'hap', '-format', $Format, '-chunks', [string]$Chunks,
                 '-f', 'mov', $partMov)
             if ($r.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $partMov)) {
                 $msg = ($r.Err.Trim() -split "`r?`n" | Select-Object -Last 3) -join ' | '
@@ -269,7 +316,7 @@ foreach ($f in $files) {
         if ($info.Duration -gt 0) { $mid = $info.Duration / 2 }
         $tr = Invoke-Tool $ffmpeg @('-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
             '-ss', $mid.ToString('0.###', $inv), '-i', $f.FullName, '-map', '0:v:0', '-an',
-            '-frames:v', '1', '-vf', ($pre + $thumbVf), '-q:v', '3', '-update', '1', $outJpg)
+            '-frames:v', '1', '-vf', ($pre + $cropF + $thumbVf), '-q:v', '3', '-update', '1', $outJpg)
         if ($tr.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $outJpg)) {
             Say ('  WARNING: could not create the .jpg thumbnail: ' + $tr.Err.Trim()) 'Yellow'
         }

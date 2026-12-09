@@ -8,6 +8,8 @@ Needs Windows PowerShell 5.1 (built into Windows 10/11) and `ffmpeg` + `ffprobe`
 
 **Drag and drop:** drop files and/or folders onto `turvj-convert.bat`. Double-click it to be asked for a folder. The window stays open at the end.
 
+**With cropping:** `turvj-convert-crop.bat` is the same with `-Crop` switched on; drop files or folders onto it.
+
 **Command line:**
 
 ```
@@ -30,6 +32,7 @@ Output goes to `-OutDir`, by default a `TurVJ` subfolder next to the first input
 | `-Fps <n>` | `0` | Output frame rate; `0` keeps the source rate |
 | `-Format hap\|hap_alpha\|hap_q` | `hap` | Hap (DXT1), Hap Alpha (DXT5, for transparency; padding is transparent), Hap Q (DXT5-YCoCg, best quality, twice the data) |
 | `-Chunks <n>` | `1` | HAP encoder chunk count |
+| `-Crop` | off | Cut away black bars baked into the picture (letterbox, pillarbox) before scaling. Only where they are plainly bars: black on one axis only, about equal on both sides, at nine places along the clip. A picture that is smaller on both axes (a figure on black) is left alone. What was cut is printed for every clip |
 | `-Recurse` | off | Scan folders recursively |
 | `-Force` | off | Overwrite existing outputs |
 
