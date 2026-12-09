@@ -125,7 +125,7 @@ if ($resolved.Count -eq 0) { Say 'No valid path.' 'Red'; exit 1 }
 if (-not $OutDir) {
     $first = $resolved[0]
     if (Test-Path -LiteralPath $first -PathType Container) { $base = $first }
-    else { $base = Split-Path -LiteralPath $first -Parent }
+    else { $base = [System.IO.Path]::GetDirectoryName($first) }   # Split-Path -LiteralPath has no -Parent in PowerShell 5.1
     $OutDir = Join-Path $base 'TurVJ'
 }
 elseif (-not [System.IO.Path]::IsPathRooted($OutDir)) {
